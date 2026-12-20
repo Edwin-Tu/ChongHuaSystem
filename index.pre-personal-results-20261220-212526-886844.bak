@@ -1,0 +1,1481 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>崇華班・每日讀經五分鐘打卡系統</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Noto Serif TC & Noto Sans TC -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700&family=Noto+Serif+TC:wght@600;700&display=swap" rel="stylesheet">
+  <!-- Tone.js for gentle Zen chime when 5-min timer finishes -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            parchment: '#FAF8F5',
+            cardbg: '#FFFFFF',
+            sage: {
+              50: '#F2F7F4',
+              100: '#E0ECE5',
+              200: '#C3D9CC',
+              600: '#3B6E54',
+              700: '#2E5A44',
+              800: '#234635',
+            },
+            amber: {
+              50: '#FDF9EE',
+              100: '#F9EED2',
+              200: '#F2DC9F',
+              500: '#D97706',
+              600: '#B8860B',
+              700: '#966D08',
+            },
+            ink: {
+              900: '#2C332E',
+              600: '#5A635D',
+              400: '#8E9891',
+            }
+          },
+          fontFamily: {
+            sans: ['"Noto Sans TC"', 'sans-serif'],
+            serif: ['"Noto Serif TC"', 'serif'],
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body {
+      background-color: #FAF8F5;
+      color: #2C332E;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .zen-shadow {
+      box-shadow: 0 4px 20px -2px rgba(46, 90, 68, 0.06), 0 2px 6px -1px rgba(44, 51, 46, 0.03);
+    }
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #FAF8F5;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #D1DBD5;
+      border-radius: 9999px;
+    }
+ 
+    .page-shell {
+      width: 100%;
+      max-width: 72rem;
+    }
+    .page-grid:not(.hidden) {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 1.25rem;
+      align-items: start;
+    }
+    .page-grid > * {
+      min-width: 0;
+    }
+    .timer-controls, #overview-date-picker {
+      min-width: 0;
+    }
+    .timer-controls button, #overview-date-picker + button, #char-count {
+      flex-shrink: 0;
+    }
+    .weekly-scroll table {
+      min-width: 30rem;
+    }
+    .weekly-scroll th:first-child, .weekly-scroll td:first-child {
+      min-width: 4.75rem;
+      max-width: 14rem;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+    #checked-in-list, #pending-list, #modal-member-list, #delete-modal-desc {
+      overflow-wrap: anywhere;
+    }
+    #pending-list > *, #modal-member-list > * {
+      max-width: 100%;
+    }
+    #modal-member-list [data-remove-member] {
+      min-width: 0;
+    }
+    .modal-panel {
+      max-height: calc(100vh - 2rem);
+      max-height: calc(100dvh - 2rem);
+      overflow: auto;
+    }
+    @media (max-width: 639px) {
+      .page-shell { padding-inline: 0.75rem; }
+      .timer-card, .responsive-card, .modal-panel { padding: 1rem; }
+      #new-member-name, #reflection-input { font-size: 1rem; }
+      .timer-controls { flex-wrap: wrap; }
+    }
+    @media (min-width: 640px) {
+      .page-shell { padding-inline: 1.5rem; }
+      .dashboard-grid:not(.hidden) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .overview-card, .weekly-card { grid-column: 1 / -1; }
+    }
+    @media (min-width: 640px) and (max-width: 1023px) {
+      .timer-layout { flex-direction: row; align-items: center; }
+    }
+    @media (min-width: 1024px) {
+      .checkin-grid:not(.hidden) {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+      }
+      .dashboard-grid:not(.hidden) {
+        grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+      }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col font-sans antialiased selection:bg-sage-100 selection:text-sage-800">
+
+  <!-- Toast Notification -->
+  <div id="toast" class="fixed top-5 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 transition-all duration-300 transform -translate-y-2 w-[92%] max-w-sm">
+    <div class="bg-sage-800 text-white px-5 py-3 rounded-2xl shadow-xl flex items-center justify-center gap-2.5 text-sm font-medium text-center">
+      <svg class="w-5 h-5 text-amber-300 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path>
+      </svg>
+      <span id="toast-message">操作成功</span>
+    </div>
+  </div>
+
+  <!-- Header -->
+  <header class="bg-white/95 backdrop-blur-md border-b border-stone-200/80 sticky top-0 z-30">
+    <div class="page-shell mx-auto px-4 py-3.5 flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-2xl bg-sage-700 text-amber-100 flex items-center justify-center font-serif text-xl font-bold shadow-sm shrink-0">
+          崇
+        </div>
+        <div>
+          <h1 class="font-serif text-base sm:text-xl font-bold text-sage-800 tracking-wide">崇華班・每日讀經五分鐘</h1>
+          <div class="text-xs text-ink-600 flex items-center gap-2 mt-0.5 flex-wrap">
+            <span id="header-date">載入日期中...</span>
+            <span id="sync-badge" class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 font-medium border border-amber-200/70">
+              <span id="sync-dot" class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
+              <span id="sync-status">雲端連線中...</span>
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Member Management Button -->
+      <button onclick="openMemberModal()" class="text-xs sm:text-sm px-3 py-2 rounded-xl bg-sage-50 text-sage-700 hover:bg-sage-100 active:scale-95 font-medium transition flex items-center gap-1.5 shrink-0 border border-sage-200/60">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"></path>
+        </svg>
+        <span>班員名單</span>
+      </button>
+    </div>
+
+    <!-- Navigation Tabs -->
+    <div class="page-shell mx-auto px-4">
+      <nav class="flex gap-2">
+        <button id="tab-btn-checkin" onclick="switchTab('checkin')" class="flex-1 py-3 text-sm sm:text-base font-semibold border-b-2 border-sage-700 text-sage-800 transition flex items-center justify-center gap-2">
+          <span>✍️ 每日讀經打卡</span>
+        </button>
+        <button id="tab-btn-dashboard" onclick="switchTab('dashboard')" class="flex-1 py-3 text-sm sm:text-base font-medium border-b-2 border-transparent text-ink-600 hover:text-sage-700 transition flex items-center justify-center gap-2">
+          <span>📊 打卡總覽與檢視</span>
+          <span id="badge-count" class="px-2 py-0.5 text-xs rounded-full bg-sage-100 text-sage-800 font-bold">0/91</span>
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <p id="cloud-status" class="page-shell w-full mx-auto px-4 text-sm text-ink-600" role="status" hidden></p>
+
+  <!-- Main Content -->
+  <main class="flex-1 page-shell w-full mx-auto px-4 py-5 space-y-5">
+
+    <!-- ==================== TAB 1: 每日讀經打卡 ==================== -->
+    <section id="view-checkin" class="page-grid checkin-grid">
+      
+      <!-- 5-Minute Mindfulness Timer Card -->
+      <div class="timer-card bg-white rounded-3xl p-5 zen-shadow border border-stone-200/60">
+        <div class="timer-layout flex flex-col justify-between gap-4">
+          <div class="flex items-center gap-3.5">
+            <div class="w-12 h-12 rounded-2xl bg-amber-50 border border-amber-200/70 flex items-center justify-center text-amber-600 shrink-0">
+              <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+              </svg>
+            </div>
+            <div>
+              <div class="flex items-center gap-2 flex-wrap">
+                <h2 class="font-semibold text-ink-900 text-base">五分鐘靜心讀經計時器</h2>
+                <span class="text-[11px] px-2 py-0.5 rounded-full bg-stone-100 text-ink-600">選用</span>
+              </div>
+              <p id="timer-hint" class="text-xs text-ink-600 mt-0.5">定心平氣，時間到會發出清脆引磬提示音</p>
+            </div>
+          </div>
+
+          <div class="timer-controls flex items-center justify-between gap-3 bg-parchment px-4 py-2.5 rounded-2xl border border-stone-200/60">
+            <span id="timer-display" class="font-serif text-2xl font-bold text-sage-800 tabular-nums tracking-wider">05:00</span>
+            <div class="flex items-center gap-1.5">
+              <button id="timer-toggle-btn" onclick="toggleTimer()" class="px-4 py-2 rounded-xl bg-sage-700 hover:bg-sage-800 active:scale-95 text-white text-xs font-semibold transition shadow-sm">
+                開始
+              </button>
+              <button onclick="resetTimer()" title="重設計時器" class="p-2 rounded-xl text-ink-600 hover:bg-stone-200/70 active:scale-95 transition">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
+                </svg>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Check-in Form Card -->
+      <div class="form-card responsive-card bg-white rounded-3xl p-6 zen-shadow border border-stone-200/60 space-y-5">
+        <div class="border-b border-stone-100 pb-3 flex flex-wrap gap-2 items-center justify-between">
+          <h2 class="font-serif text-lg font-bold text-sage-800">填寫今日讀經紀錄</h2>
+          <span id="today-form-badge" class="text-xs text-amber-700 bg-amber-50 px-2.5 py-1 rounded-full font-medium border border-amber-200/50">今日打卡</span>
+        </div>
+
+        <!-- Step 1: Member Name -->
+        <div class="space-y-2">
+          <div class="flex flex-wrap gap-x-3 gap-y-1 items-center justify-between">
+            <label for="member-select" class="block text-sm font-semibold text-ink-900">1. 請選擇您的姓名</label>
+            <span id="member-status-hint" class="text-xs text-sage-700 font-medium hidden">✓ 今日已完成打卡（可更新內容）</span>
+          </div>
+          <select id="member-select" onchange="handleMemberSelect(this.value)" class="w-full px-4 py-3.5 rounded-2xl bg-parchment border border-stone-200 text-ink-900 text-base font-medium focus:outline-none focus:ring-2 focus:ring-sage-600 focus:bg-white transition">
+            <option value="">-- 請點選崇華班班員姓名 --</option>
+          </select>
+        </div>
+
+        <!-- Step 2: Scripture Selection (Free Input + Quick Tags) -->
+        <div class="space-y-2.5">
+          <label for="scripture-input" class="block text-sm font-semibold text-ink-900">2. 今日閱讀經典（可自由輸入書名、章節或頁數）</label>
+          <input type="text" id="scripture-input" maxlength="300" placeholder="例如：《道德經》第8章、《性理題釋》...（可直接打字輸入）" class="w-full px-4 py-3.5 rounded-2xl bg-parchment border border-stone-200 text-ink-900 text-base font-medium focus:outline-none focus:ring-2 focus:ring-sage-600 focus:bg-white transition" />
+          <div class="flex items-center gap-1.5 flex-wrap pt-0.5">
+            <span class="text-xs text-ink-400 mr-1">崇華班常用快選：</span>
+            <div id="scripture-tags" class="flex flex-wrap gap-2">
+              <!-- Tags rendered by JS -->
+            </div>
+          </div>
+        </div>
+
+        <!-- Step 3: Reflection / Quote -->
+        <div class="space-y-2">
+          <div class="flex flex-wrap gap-x-3 gap-y-1 items-center justify-between">
+            <label for="reflection-input" class="block text-sm font-semibold text-ink-900">3. 今日一句話心得 / 經文摘錄 <span class="text-xs font-normal text-ink-400">（選填）</span></label>
+            <span id="char-count" class="text-xs text-ink-400 tabular-nums">0 / 120</span>
+          </div>
+          <textarea id="reflection-input" rows="2" maxlength="120" oninput="updateCharCount()" placeholder="寫下一句最有感的經文，或今日生活體悟（精簡一句話即可）..." class="w-full px-4 py-3 rounded-2xl bg-parchment border border-stone-200 text-ink-900 text-sm sm:text-base focus:outline-none focus:ring-2 focus:ring-sage-600 focus:bg-white transition resize-none"></textarea>
+        </div>
+
+        <!-- Submit Button -->
+        <div class="pt-2">
+          <button id="submit-checkin-btn" onclick="submitCheckin()" class="w-full py-4 px-6 rounded-2xl bg-sage-700 hover:bg-sage-800 active:scale-[0.99] text-white font-bold text-base shadow-lg shadow-sage-700/20 transition flex items-center justify-center gap-2">
+            <span>✨ 完成今日讀經打卡</span>
+          </button>
+        </div>
+
+        <!-- Optional bonus tasks: original check-in stays unchanged -->
+        <details id="bonus-panel" class="border-t border-stone-100 pt-3">
+          <summary class="cursor-pointer rounded-xl border border-sage-200 bg-sage-50 p-3 text-base font-semibold text-sage-800">＋ 額外加分任務（選填）</summary>
+          <div class="space-y-3 pt-3">
+            <p class="text-sm text-ink-600">使用上方選取的姓名。加分不影響原本的讀經打卡。</p>
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <label for="bonus-date" class="font-medium">登記日期</label>
+              <input id="bonus-date" type="date" class="rounded-xl border border-stone-200 bg-parchment p-2" onchange="renderBonusForm()">
+            </div>
+            <p id="bonus-status" class="text-sm text-ink-600" role="status"></p>
+            <div id="bonus-actions" class="grid gap-2 sm:grid-cols-2"></div>
+          </div>
+        </details>
+
+      </div>
+
+    </section>
+
+    <!-- ==================== TAB 2: 打卡總覽與檢視 ==================== -->
+    <section id="view-dashboard" class="page-grid dashboard-grid hidden">
+
+      <!-- Date Selector & Progress Overview Card -->
+      <div class="overview-card responsive-card bg-white rounded-3xl p-6 zen-shadow border border-stone-200/60 space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h2 class="font-serif text-lg font-bold text-sage-800">每日讀經進度總覽</h2>
+            <p class="text-xs text-ink-600 mt-0.5">切換日期可檢視每日與當週出席紀錄</p>
+          </div>
+
+          <!-- Date Switcher -->
+          <div class="flex items-center gap-1.5 bg-parchment p-1.5 rounded-2xl border border-stone-200/80 self-start sm:self-auto">
+            <button onclick="shiftSelectedDate(-1)" title="前一天" class="p-2 rounded-xl hover:bg-white text-ink-600 hover:text-sage-800 transition">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"></path>
+              </svg>
+            </button>
+            <input type="date" id="overview-date-picker" onchange="handleDateChange(this.value)" class="bg-transparent text-sm font-semibold text-ink-900 px-1.5 py-1 focus:outline-none cursor-pointer" />
+            <button onclick="shiftSelectedDate(1)" title="後一天" class="p-2 rounded-xl hover:bg-white text-ink-600 hover:text-sage-800 transition">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path>
+              </svg>
+            </button>
+            <button onclick="resetToToday()" class="text-xs px-2.5 py-1.5 rounded-xl bg-sage-100 text-sage-800 font-semibold hover:bg-sage-200 transition">
+              今天
+            </button>
+          </div>
+        </div>
+
+        <!-- Progress Bar -->
+        <div class="bg-parchment rounded-2xl p-4 border border-stone-200/60 space-y-2.5">
+          <div class="flex items-center justify-between text-sm">
+            <span class="font-semibold text-ink-900" id="progress-label">0 / 91 位班員已完成</span>
+            <span class="font-serif font-bold text-sage-700" id="progress-percent">0%</span>
+          </div>
+          <div class="w-full h-3 bg-stone-200/80 rounded-full overflow-hidden">
+            <div id="progress-bar-fill" class="h-full bg-gradient-to-r from-sage-600 to-sage-700 rounded-full transition-all duration-500" style="width: 0%"></div>
+          </div>
+        </div>
+
+        <!-- Primary Action: One-Click Copy LINE Summary -->
+        <div class="pt-1 flex flex-col sm:flex-row gap-2.5">
+          <button onclick="copyLineReport()" class="flex-1 py-3.5 px-4 rounded-2xl bg-amber-500 hover:bg-amber-600 active:scale-[0.99] text-white font-bold text-sm shadow-md shadow-amber-500/25 transition flex items-center justify-center gap-2">
+            <span>📋 一鍵複製今日打卡總表</span>
+          </button>
+          <button onclick="exportCSV()" class="py-3.5 px-4 rounded-2xl bg-parchment hover:bg-stone-200/70 active:scale-[0.99] border border-stone-200 text-ink-900 font-medium text-sm transition flex items-center justify-center gap-1.5">
+            <svg class="w-4 h-4 text-ink-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path>
+            </svg>
+            <span>匯出 CSV 報表</span>
+          </button>
+        </div>
+        <p class="text-xs text-ink-400 text-center sm:text-left">
+          ✨ 每天由班長或值日生點一次「一鍵複製今日打卡總表」貼回 LINE 群組，全班零洗版又能一眼看清進度！
+        </p>
+      </div>
+
+      <!-- Checked-in List -->
+      <div class="space-y-3">
+        <div class="flex flex-wrap gap-x-3 gap-y-1 items-center justify-between px-1">
+          <h3 class="font-serif text-base font-bold text-sage-800 flex items-center gap-2">
+            <span class="w-2.5 h-2.5 rounded-full bg-sage-600"></span>
+            <span>今日已打卡名單（<span id="checked-list-count">0</span>）</span>
+          </h3>
+          <span class="text-xs text-ink-400">即時同步顯示</span>
+        </div>
+
+        <div id="checked-in-list" class="space-y-3">
+          <!-- Cards populated by JS -->
+        </div>
+      </div>
+
+      <!-- Pending Members List -->
+      <div class="space-y-3">
+        <div class="flex flex-wrap gap-x-3 gap-y-1 items-center justify-between px-1">
+          <h3 class="font-serif text-base font-bold text-ink-600 flex items-center gap-2">
+            <span class="w-2.5 h-2.5 rounded-full bg-amber-400"></span>
+            <span>尚未打卡名單（<span id="pending-list-count">91</span>）</span>
+          </h3>
+          <span class="text-xs text-ink-400">點擊名字可快速帶入打卡</span>
+        </div>
+
+        <div id="pending-list" class="space-y-3 bg-white p-4 rounded-3xl zen-shadow border border-stone-200/60">
+          <!-- Pills populated by JS -->
+        </div>
+      </div>
+
+
+      <details class="overview-card responsive-card bg-white rounded-3xl p-6 zen-shadow border border-stone-200/60">
+        <summary class="cursor-pointer font-serif text-lg font-bold text-sage-800">額外加分統計</summary>
+        <div class="space-y-4 pt-4">
+          <p id="bonus-overview-status" class="text-sm text-ink-600" role="status"></p>
+          <div id="bonus-summary" class="grid gap-2 sm:grid-cols-2"></div>
+          <div id="bonus-groups" class="grid gap-2 sm:grid-cols-2"></div>
+          <details class="rounded-xl border border-stone-200 p-3">
+            <summary class="cursor-pointer font-semibold text-sage-800">班員加分統計（當日／本週）</summary>
+            <div id="bonus-members" class="space-y-2 pt-3"></div>
+          </details>
+          <h3 class="font-semibold text-sage-800">所選日期加分紀錄</h3>
+          <div id="bonus-records" class="space-y-2"></div>
+        </div>
+      </details>
+
+      <!-- Weekly Attendance Matrix (Mon - Sun) -->
+      <div class="weekly-card responsive-card bg-white rounded-3xl p-6 zen-shadow border border-stone-200/60 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 class="font-serif text-base font-bold text-sage-800">本週精進檢視表（週一至週日）</h3>
+            <p id="weekly-range-label" class="text-xs text-ink-600 mt-0.5">方便班長與幹部一眼檢視全班本週出席狀況</p>
+          </div>
+          <span class="text-xs bg-sage-50 text-sage-700 px-2.5 py-1 rounded-xl font-medium border border-sage-200/60">✓ 已讀 / • 未讀</span>
+        </div>
+
+        <div class="weekly-scroll overflow-x-auto" tabindex="0" role="region" aria-label="當週打卡表，可橫向捲動">
+          <table class="w-full text-left border-collapse text-sm">
+            <thead>
+              <tr id="weekly-table-header" class="border-b border-stone-200 text-xs text-ink-600">
+                <!-- Headers generated by JS -->
+              </tr>
+            </thead>
+            <tbody id="weekly-table-body" class="divide-y divide-stone-100">
+              <!-- Rows generated by JS -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+    </section>
+
+  </main>
+
+  <!-- Footer -->
+  <footer class="page-shell w-full mx-auto px-4 py-6 text-center text-xs text-ink-400">
+    崇華班・每日讀經五分鐘打卡系統 ｜ 願經典智慧滋潤每一天
+  </footer>
+
+  <!-- Member Management Modal -->
+  <div id="member-modal" class="fixed inset-0 z-50 hidden bg-ink-900/40 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-md w-full p-6 modal-panel shadow-xl border border-stone-200 space-y-4">
+      <div class="flex items-center justify-between border-b border-stone-100 pb-3">
+        <h3 class="font-serif text-lg font-bold text-sage-800">崇華班班員名單管理</h3>
+        <button onclick="closeMemberModal()" class="p-2 rounded-xl text-ink-400 hover:bg-stone-100 hover:text-ink-900">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+          </svg>
+        </button>
+      </div>
+      <p class="text-xs text-ink-600">微調名單後會自動同步給全班所有人的手機畫面。</p>
+      
+      <div class="flex flex-wrap gap-2">
+        <select id="new-member-group" aria-label="新增班員的組別" class="px-2 py-2 rounded-xl bg-parchment border border-stone-200 text-sm"></select>
+        <input type="text" id="new-member-name" maxlength="100" placeholder="輸入新班員姓名..." class="min-w-0 flex-1 px-3.5 py-2.5 rounded-xl bg-parchment border border-stone-200 text-sm focus:outline-none focus:ring-2 focus:ring-sage-600" />
+        <button onclick="addNewMember()" class="shrink-0 px-4 py-2.5 rounded-xl bg-sage-700 hover:bg-sage-800 text-white text-sm font-medium transition">新增</button>
+      </div>
+
+      <div id="modal-member-list" class="max-h-60 overflow-y-auto space-y-3 pt-2">
+        <!-- Member pills -->
+      </div>
+
+      <div class="pt-3 border-t border-stone-100 flex flex-wrap items-center justify-between gap-2">
+        <button onclick="resetDefaultMembers()" class="px-3.5 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200/70 text-xs font-medium transition">恢復崇華班預設名單</button>
+        <button onclick="closeMemberModal()" class="px-5 py-2 rounded-xl bg-stone-100 hover:bg-stone-200 text-ink-900 text-sm font-medium transition">完成</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Custom Delete Confirmation Modal (No browser confirm()) -->
+  <div id="delete-modal" class="fixed inset-0 z-50 hidden bg-ink-900/40 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-sm w-full p-6 modal-panel shadow-xl border border-stone-200 space-y-4">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-2xl bg-red-50 text-red-600 flex items-center justify-center shrink-0">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path>
+          </svg>
+        </div>
+        <div>
+          <h3 class="font-serif text-base font-bold text-ink-900">刪除誤打紀錄</h3>
+          <p id="delete-modal-desc" class="text-xs text-ink-600 mt-0.5">確定要刪除這筆打卡紀錄嗎？</p>
+        </div>
+      </div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button onclick="closeDeleteModal()" class="px-4 py-2 rounded-xl bg-stone-100 hover:bg-stone-200 text-ink-900 text-sm font-medium transition">取消</button>
+        <button onclick="confirmDeleteRecord()" class="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-sm font-semibold transition">確定刪除</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Firebase & Application Logic -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getFirestore, doc, setDoc, deleteDoc, onSnapshot, collection, runTransaction } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    // ==================== CONSTANTS & DEFAULT DATA ====================
+    const SCRIPTURES = [
+      "《道德經》",
+      "《論語》",
+      "《性理題釋》",
+      "《六祖壇經》",
+      "《師尊師母聖訓》"
+    ];
+
+    const GROUPS = [...'一二三四五六七八'].map(number => `第${number}組`);
+    const DEFAULT_ROSTER = [
+      ["劉力文", "柯棟友", "林信村", "劉皓怡", "鄭珊珊", "張芮瑜", "葉信麗", "陳愉錡", "王曉婷", "陳愫蘭", "朱梅花", "楊玫娟"],
+      ["蔡孟謙", "洪睿暘", "張巽然", "賴蓉宣", "謝宛霖", "吳宜寧", "王乃寧", "林孟珠", "林雅佩", "劉昱君", "江玉權", "陳麗美"],
+      ["洪柏燁", "王進昇", "黃啟恆", "翁子晴", "吳冬春", "萬宣辰", "蕭琇燕", "林惠萍", "柯品蓮", "陳玥娥", "李美惠", "孫杜梅吉兒"],
+      ["陳俊仁", "曾顯棠", "吳紘睿", "蘇洛歆", "宮守平", "石秀聰", "蔡宜霓", "林雅秋", "劉艾齡", "藍蛉允", "高雲義"],
+      ["趙奕翔", "葉育閎", "林承均", "吳姮潓", "傅玉芳", "朱惠榆", "邱霈渝", "蔡麗瀅", "何美惠", "周美均", "蕭名秀"],
+      ["陳義達", "程俊睿", "洪敬傑", "王宇芸", "江淑如", "陳美玲", "林宥瑩", "許珮珊", "戴嘉惠", "楊若妘", "顏秀珍"],
+      ["吳建宏", "齊子良", "楊騏壑", "李晴惠", "廖 琴", "高瑾珮", "王孟慈", "王筱蓉", "曾香庭", "吳 琳", "蕭愫敏"],
+      ["萬忠洋", "盛兆龍", "簡雅惠", "葉秋香", "顧妍玲", "張霈珊", "何玉惠", "黃怡碧", "廖姵穎", "劉銘珠", "萬筱甯"]
+    ].flatMap((names, index) => names.map(name => ({ group: GROUPS[index], name })));
+
+    // ==================== APPLICATION STATE ====================
+    let db = null;
+    let isCloudConnected = false;
+    const appId = 'chonghua-class-default';
+    const standalone = location.protocol === 'file:';
+
+    // In-memory state (synced with Firestore when online; seamless fallback when standalone)
+    let roster = [...DEFAULT_ROSTER];
+    let checkins = []; // Array of { id, date, member, scripture, reflection, time, timestamp }
+    let selectedDate = getTodayStr();
+    let pendingDeleteId = null;
+
+    // Timer state
+    let timerSeconds = 300;
+    let timerInterval = null;
+    let isTimerRunning = false;
+
+
+    // ==================== OPTIONAL BONUS TASKS ====================
+    const BONUS_TASKS = Object.freeze([
+      {id:'encourage', label:'開口成全', points:5, daily:false, hint:'開口班期、活動開智慧、心靈鎖匙'},
+      {id:'guide', label:'渡眾', points:10, daily:false, hint:'實際參班、求道'},
+      {id:'scripture', label:'讀誦經典五分鐘', points:5, daily:true, hint:'論語、六祖壇經、道德經、性理題釋'},
+      {id:'choir', label:'合唱團練唱五分鐘', points:5, daily:true, hint:'每日限一次'}
+    ]);
+    let bonusRecords = [];
+    let bonusReady = standalone;
+    let bonusBusy = false;
+    let bonusError = '';
+    const bonusCollection = () => collection(db, 'artifacts', appId, 'public', 'data', 'bonusTasks');
+    const bonusTask = id => BONUS_TASKS.find(t => t.id === id);
+    const bonusSum = records => records.reduce((sum, record) => sum + record.points, 0);
+    const activeBonuses = () => bonusRecords.filter(r => r.revoked !== true);
+    const bonusDailyId = (date, member, taskId) => `${date}_${encodeURIComponent(member)}_${taskId}`;
+    function validBonus(record) {
+      return bonusTask(record.taskId) && typeof record.member === 'string' &&
+        /^\d{4}-\d{2}-\d{2}$/.test(record.date) && Number.isInteger(record.points) &&
+        record.points > 0 && record.points <= 100;
+    }
+    function attachBonusListener() {
+      onSnapshot(bonusCollection(), {includeMetadataChanges: true}, snapshot => {
+        if (!snapshot.metadata.fromCache) bonusReady = true;
+        if (!bonusReady) return;
+        bonusError = '';
+        bonusRecords = snapshot.docs.map(d => ({...d.data(), id:d.id})).filter(validBonus);
+        renderBonusForm();
+        renderBonusDashboard();
+      }, error => {
+        bonusReady = false;
+        bonusError = error.code === 'permission-denied' ? '加分資料尚未開放存取，請管理員檢查 Firestore 規則。' : '加分資料無法同步，請稍後重新載入。';
+        renderBonusForm();
+        renderBonusDashboard();
+      });
+    }
+    function renderBonusForm() {
+      const dateInput = document.getElementById('bonus-date');
+      const today = getTodayStr();
+      dateInput.max = today;
+      if (!dateInput.value) dateInput.value = today;
+      const member = document.getElementById('member-select').value;
+      const date = dateInput.value;
+      const validDate = /^\d{4}-\d{2}-\d{2}$/.test(date) && date <= today;
+      const entries = activeBonuses().filter(r => r.member === member && r.date === date);
+      document.getElementById('bonus-status').textContent = bonusError || (!bonusReady ? '加分資料連線中…' : !member ? '請先選擇您的姓名。' : `${member}｜所選日期加分：${bonusSum(entries)} 分`);
+      document.getElementById('bonus-actions').innerHTML = BONUS_TASKS.map(task => {
+        const n = entries.filter(r => r.taskId === task.id).length;
+        const done = task.daily && n > 0;
+        const disabled = !bonusReady || !member || !validDate || bonusBusy || done;
+        return `<button type="button" onclick="addBonus('${task.id}')" ${disabled ? 'disabled' : ''} class="w-full text-left min-h-[90px] rounded-2xl border border-sage-200 bg-sage-50 p-3 disabled:opacity-60 disabled:cursor-not-allowed hover:bg-sage-100">
+          <span class="flex items-center justify-between gap-2 font-bold text-base text-sage-800"><span>${task.label}</span><span>+${task.points}</span></span>
+          <span class="block text-sm text-ink-600 mt-1">${done ? '✓ 已完成' : `已登記 ${n} 次 · ${task.daily ? '每日一次' : '可多次登記'}`}</span>
+          <span class="block text-xs text-ink-600 mt-1">${task.hint}</span></button>`;
+      }).join('');
+    }
+    window.renderBonusForm = renderBonusForm;
+    window.addBonus = async function(taskId) {
+      const task = bonusTask(taskId);
+      const member = roster.find(r => r.name === document.getElementById('member-select').value);
+      const date = document.getElementById('bonus-date').value;
+      if (!task || !member || !bonusReady || bonusBusy || !/^\d{4}-\d{2}-\d{2}$/.test(date) || date > getTodayStr()) return;
+      if (task.daily && activeBonuses().some(r => r.date === date && r.member === member.name && r.taskId === taskId)) { showToast('這項任務已登記'); return; }
+      if (!task.daily && !confirm(`確定為「${member.name}」登記 ${task.label} +${task.points} 分？`)) return;
+      bonusBusy = true;
+      renderBonusForm();
+      const data = {date, member:member.name, group:member.group, taskId, points:task.points, timestamp:Date.now(), revoked:false};
+      try {
+        const id = task.daily ? bonusDailyId(date, member.name, taskId) : (standalone ? `${Date.now()}_${Math.random().toString(36).slice(2)}` : doc(bonusCollection()).id);
+        if (!standalone) {
+          const ref = doc(bonusCollection(), id);
+          if (task.daily) {
+            await runTransaction(db, async tx => {
+              const existing = await tx.get(ref);
+              if (existing.exists() && existing.data().revoked !== true) throw new Error('already-recorded');
+              tx.set(ref, data);
+            });
+          } else await setDoc(ref, data);
+        }
+        bonusRecords = [...bonusRecords.filter(r => r.id !== id), {...data, id}];
+        showToast(`${task.label}登記完成 +${task.points} 分`);
+      } catch (error) {
+        showToast(error.message === 'already-recorded' ? '這項任務已登記' : '加分未儲存，請確認連線或資料庫規則。');
+      } finally { bonusBusy = false; renderBonusForm(); renderBonusDashboard(); }
+    };
+    function renderBonusDashboard() {
+      const status = document.getElementById('bonus-overview-status');
+      status.textContent = bonusError || (!bonusReady ? '加分資料連線中…' : `日期：${formatDisplayDate(selectedDate)}；本週為週一至週日。`);
+      const day = activeBonuses().filter(r => r.date === selectedDate);
+      const dates = new Set(getWeekDates(selectedDate).map(d => d.dateStr));
+      const week = activeBonuses().filter(r => dates.has(r.date));
+      document.getElementById('bonus-summary').innerHTML = [['所選日期加分',bonusSum(day)],['本週加分',bonusSum(week)]].map(([label,value]) => `<div class="bg-sage-50 border border-sage-200 rounded-xl p-3"><div class="text-sm text-sage-700">${label}</div><strong class="text-2xl text-sage-800">${bonusReady ? value : '—'} 分</strong></div>`).join('');
+      document.getElementById('bonus-groups').innerHTML = bonusReady ? GROUPS.map(group => `<div class="bg-parchment rounded-xl p-3 text-sm flex justify-between gap-2"><span>${group}</span><strong>當日 ${bonusSum(day.filter(r => r.group === group))} / 本週 ${bonusSum(week.filter(r => r.group === group))} 分</strong></div>`).join('') : '';
+      const names = [...new Set([...roster.map(r => r.name), ...week.map(r => r.member)])];
+      document.getElementById('bonus-members').innerHTML = bonusReady ? names.map(name => ({name, day:bonusSum(day.filter(r => r.member === name)), week:bonusSum(week.filter(r => r.member === name))})).filter(r => r.week || r.day).map(r => `<div class="flex items-center justify-between gap-2 bg-parchment rounded-xl p-2 text-sm"><span class="break-words">${escapeHtml(r.name)}</span><strong class="shrink-0">${r.day} / ${r.week} 分</strong></div>`).join('') || '<p class="text-sm text-ink-600">本週尚無加分。</p>' : '';
+      const rows = [...day].sort((a,b) => (b.timestamp || 0) - (a.timestamp || 0));
+      document.getElementById('bonus-records').innerHTML = !bonusReady ? '' : rows.length ? rows.map(r => `<div class="border border-stone-200 rounded-xl p-3 flex items-center justify-between gap-2"><div class="min-w-0 break-words"><strong>${escapeHtml(r.member)}</strong><div class="text-sm text-ink-600">${escapeHtml(r.group || '')} · ${escapeHtml(bonusTask(r.taskId).label)} · +${r.points} 分</div></div><button type="button" data-bonus-revoke="${escapeHtml(r.id)}" ${bonusBusy ? 'disabled' : ''} class="shrink-0 rounded-xl border border-stone-200 p-2 text-sm text-ink-600 hover:text-red-600">撤銷</button></div>`).join('') : '<p class="text-sm text-ink-600">這天尚無加分紀錄。</p>';
+    }
+    async function revokeBonus(id) {
+      const record = activeBonuses().find(r => r.id === id);
+      if (!record || !bonusReady || bonusBusy || !confirm(`撤銷「${record.member}」的 ${bonusTask(record.taskId).label} +${record.points} 分？`)) return;
+      bonusBusy = true;
+      renderBonusForm(); renderBonusDashboard();
+      try {
+        if (!standalone) await setDoc(doc(bonusCollection(),id), {revoked:true, revokedAt:Date.now()}, {merge:true});
+        bonusRecords = bonusRecords.map(r => r.id === id ? {...r, revoked:true} : r);
+        showToast('已撤銷加分紀錄');
+      } catch (e) { showToast('撤銷失敗，請確認 Firestore 規則或連線。'); }
+      finally { bonusBusy = false; renderBonusForm(); renderBonusDashboard(); }
+    }
+
+    // ==================== DATE HELPERS ====================
+    function getTodayStr() {
+      const now = new Date();
+      const y = now.getFullYear();
+      const m = String(now.getMonth() + 1).padStart(2, '0');
+      const d = String(now.getDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    }
+
+    function formatDisplayDate(dateStr) {
+      const [y, m, d] = dateStr.split('-').map(Number);
+      const dateObj = new Date(y, m - 1, d);
+      const weekdays = ['週日', '週一', '週二', '週三', '週四', '週五', '週六'];
+      return `${y}/${String(m).padStart(2, '0')}/${String(d).padStart(2, '0')}（${weekdays[dateObj.getDay()]}）`;
+    }
+
+    function getCurrentTimeStr() {
+      const now = new Date();
+      return `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+    }
+
+    function getWeekDates(baseDateStr) {
+      const [y, m, d] = baseDateStr.split('-').map(Number);
+      const base = new Date(y, m - 1, d);
+      const day = base.getDay(); // 0 = Sun, 1 = Mon ... 6 = Sat
+      const diffToMon = day === 0 ? -6 : 1 - day;
+      const monday = new Date(base);
+      monday.setDate(base.getDate() + diffToMon);
+
+      const labels = ['週一', '週二', '週三', '週四', '週五', '週六', '週日'];
+      const week = [];
+      for (let i = 0; i < 7; i++) {
+        const cur = new Date(monday);
+        cur.setDate(monday.getDate() + i);
+        const cy = cur.getFullYear();
+        const cm = String(cur.getMonth() + 1).padStart(2, '0');
+        const cd = String(cur.getDate()).padStart(2, '0');
+        week.push({
+          dateStr: `${cy}-${cm}-${cd}`,
+          shortDate: `${cm}/${cd}`,
+          label: labels[i]
+        });
+      }
+      return week;
+    }
+
+    // ==================== INITIALIZATION & FIREBASE SYNC ====================
+    async function initApp() {
+      // Set initial header & date picker
+      document.getElementById('header-date').textContent = formatDisplayDate(getTodayStr());
+      document.getElementById('overview-date-picker').value = selectedDate;
+
+      document.getElementById('checked-in-list').addEventListener('click', (event) => {
+        const button = event.target.closest('[data-checkin-id]');
+        if (!button) return;
+        const record = checkins.find((item) => item.id === button.dataset.checkinId);
+        if (record) openDeleteModal(record.id, record.member);
+      });
+      document.getElementById('pending-list').addEventListener('click', (event) => {
+        const button = event.target.closest('[data-checkin-member]');
+        if (button) quickCheckinFor(button.dataset.checkinMember);
+      });
+      document.getElementById('modal-member-list').addEventListener('click', (event) => {
+        const button = event.target.closest('[data-remove-member]');
+        if (button) removeMember(button.dataset.removeMember);
+      });
+
+      document.getElementById('bonus-records').addEventListener('click', event => {
+        const button = event.target.closest('[data-bonus-revoke]');
+        if (button) revokeBonus(button.dataset.bonusRevoke);
+      });
+      renderScriptureTags();
+      document.getElementById('new-member-group').innerHTML = GROUPS.map(group =>
+        `<option value="${group}">${group}</option>`
+      ).join('');
+      renderAllViews();
+
+      if (standalone) {
+        updateSyncStatusUI('offline');
+        return;
+      }
+
+      try {
+        const response = await fetch('/__/firebase/init.json');
+        if (!response.ok) throw new Error('Firebase Hosting configuration unavailable');
+        const config = await response.json();
+        if (config.projectId !== 'learning-check-in-system' || !config.apiKey || !config.appId) {
+          throw new Error('Unexpected Firebase project or incomplete configuration');
+        }
+        const app = initializeApp(config);
+        db = getFirestore(app);
+        attachCloudListeners();
+        attachBonusListener();
+      } catch (error) {
+        console.error('Firebase init error:', error);
+        bonusError = '無法連接加分資料，請確認 Firebase Hosting 設定。';
+        renderBonusForm();
+        renderBonusDashboard();
+        updateSyncStatusUI('error');
+        showCloudStatus('無法載入 Firebase 設定，請確認網址與 Hosting 專案。');
+      }
+    }
+
+    function updateSyncStatusUI(mode) {
+      const badge = document.getElementById('sync-badge');
+      const dot = document.getElementById('sync-dot');
+      const status = document.getElementById('sync-status');
+
+      if (mode === 'online') {
+        badge.className = "inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-medium border border-emerald-200/70";
+        dot.className = "w-2 h-2 rounded-full bg-emerald-500";
+        status.textContent = "即時雲端已連線";
+      } else {
+        badge.className = "inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-stone-100 text-ink-600 font-medium border border-stone-200/80";
+        dot.className = "w-2 h-2 rounded-full bg-stone-400";
+        const labels = {
+          offline: '本機練習模式',
+          connecting: '雲端連線中…',
+          error: '雲端無法讀取'
+        };
+        status.textContent = labels[mode];
+      }
+    }
+
+    function showCloudStatus(message) {
+      const status = document.getElementById('cloud-status');
+      status.textContent = message;
+      status.hidden = !message;
+    }
+
+    function attachCloudListeners() {
+      const checkinsCol = collection(db, 'artifacts', appId, 'public', 'data', 'checkins');
+      onSnapshot(
+        checkinsCol,
+        { includeMetadataChanges: true },
+        (snapshot) => {
+          if (!snapshot.metadata.fromCache) {
+            isCloudConnected = true;
+            updateSyncStatusUI('online');
+            showCloudStatus('');
+          }
+          if (!isCloudConnected) return;
+          const list = [];
+          snapshot.forEach((docSnap) => {
+            const data = docSnap.data();
+            list.push({ ...data, id: docSnap.id, member: data.member === '曾顯堂' ? '曾顯棠' : data.member });
+          });
+          // Sort in JavaScript memory by timestamp ascending
+          list.sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
+          checkins = list;
+          renderAllViews();
+        },
+        (error) => {
+          isCloudConnected = false;
+          checkins = [];
+          renderAllViews();
+          console.error('Checkins snapshot error:', error.code);
+          updateSyncStatusUI('error');
+          showCloudStatus(error.code === 'permission-denied'
+            ? 'Firestore 拒絕讀取，請確認已發布此版本的資料庫規則。'
+            : '無法讀取班級資料，請稍後重新載入網頁。');
+        }
+      );
+
+      // Shared class members list document
+      const membersDoc = doc(db, 'artifacts', appId, 'public', 'data', 'settings', 'members');
+      onSnapshot(
+        membersDoc,
+        (docSnap) => {
+          const saved = docSnap.exists() ? docSnap.data().list : null;
+          // Old Firestore rosters only contain names. Load the new eight-group roster
+          // until the grouped roster is saved through the member-management panel.
+          roster = isGroupedRoster(saved) ? saved : [...DEFAULT_ROSTER];
+          renderAllViews();
+        },
+        (error) => {
+          console.error("Members snapshot error:", error);
+        }
+      );
+
+    }
+
+    function isGroupedRoster(list) {
+      return Array.isArray(list) && list.length > 0 && list.length <= 100
+        && list.every(member => member && GROUPS.includes(member.group)
+          && typeof member.name === 'string' && member.name.trim() && member.name.length <= 100)
+        && new Set(list.map(member => member.name)).size === list.length;
+    }
+
+    function groupedRoster() {
+      return GROUPS.map(group => ({ group, members: roster.filter(member => member.group === group) }));
+    }
+
+    // ==================== UI RENDERING ====================
+    function renderAllViews() {
+      renderMemberDropdown();
+      renderDashboard();
+      renderModalMemberList();
+    }
+
+    function renderScriptureTags() {
+      const container = document.getElementById('scripture-tags');
+      container.innerHTML = SCRIPTURES.map(name => `
+        <button type="button" onclick="selectScripture('${name}')" class="px-3 py-1.5 rounded-xl bg-sage-50 hover:bg-sage-100 active:scale-95 text-sage-800 border border-sage-200/70 text-xs sm:text-sm font-medium transition">
+          ${name}
+        </button>
+      `).join('');
+    }
+
+    function renderMemberDropdown() {
+      const selectEl = document.getElementById('member-select');
+      const currentVal = selectEl.value;
+
+      selectEl.innerHTML = `<option value="">-- 請點選崇華班班員姓名 --</option>` +
+        groupedRoster().filter(({ members }) => members.length).map(({ group, members }) => `
+          <optgroup label="${group}">
+            ${members.map(({ name }) => `<option value="${escapeHtml(name)}">${escapeHtml(name)}</option>`).join('')}
+          </optgroup>
+        `).join('');
+
+      if (currentVal && roster.some(({ name }) => name === currentVal)) {
+        selectEl.value = currentVal;
+      }
+      updateSelectedMemberHint();
+      renderBonusForm();
+    }
+
+    function updateSelectedMemberHint() {
+      const selectEl = document.getElementById('member-select');
+      const hintEl = document.getElementById('member-status-hint');
+      const name = selectEl.value;
+      const todayStr = getTodayStr();
+      const existing = checkins.find(c => c.date === todayStr && c.member === name);
+
+      if (name && existing) {
+        hintEl.classList.remove('hidden');
+      } else {
+        hintEl.classList.add('hidden');
+      }
+    }
+
+    function renderDashboard() {
+      const members = roster.map(({ name }) => name);
+      const todayStr = getTodayStr();
+      const todayCheckins = checkins.filter(c => c.date === todayStr);
+      const selectedDayCheckins = checkins.filter(c => c.date === selectedDate);
+
+      // Update header badge (always reflects today's live count)
+      const totalMembers = members.length;
+      const todayDoneCount = members.filter(m => todayCheckins.some(c => c.member === m)).length;
+      document.getElementById('badge-count').textContent = `${todayDoneCount}/${totalMembers}`;
+
+      // Update selected date progress bar
+      const doneMembersSet = new Set(selectedDayCheckins.map(c => c.member));
+      const doneCount = members.filter(m => doneMembersSet.has(m)).length;
+      const percent = totalMembers > 0 ? Math.round((doneCount / totalMembers) * 100) : 0;
+
+      document.getElementById('progress-label').textContent = `${doneCount} / ${totalMembers} 位班員已完成`;
+      document.getElementById('progress-percent').textContent = `${percent}%`;
+      document.getElementById('progress-bar-fill').style.width = `${percent}%`;
+
+      // Render Checked-in List
+      document.getElementById('checked-list-count').textContent = selectedDayCheckins.length;
+      const checkedContainer = document.getElementById('checked-in-list');
+
+      if (selectedDayCheckins.length === 0) {
+        checkedContainer.innerHTML = `
+          <div class="bg-white rounded-3xl p-8 zen-shadow border border-stone-200/60 text-center space-y-1.5">
+            <p class="text-sm font-medium text-ink-600">目前尚無打卡紀錄</p>
+            <p class="text-xs text-ink-400">完成今日讀經五分鐘後，趕快搶頭香打卡吧！</p>
+          </div>
+        `;
+      } else {
+        checkedContainer.innerHTML = selectedDayCheckins.map(item => `
+          <div class="bg-white rounded-2xl p-4 zen-shadow border border-stone-200/60 flex items-start justify-between gap-3">
+            <div class="space-y-1.5 min-w-0 flex-1">
+              <div class="flex items-center gap-2 flex-wrap">
+                <span class="font-bold text-ink-900 text-base">${escapeHtml(item.member)}</span>
+                <span class="px-2.5 py-0.5 rounded-lg bg-sage-50 text-sage-800 border border-sage-200/70 text-xs font-semibold">
+                  ${escapeHtml(item.scripture)}
+                </span>
+                <span class="text-xs text-ink-400 tabular-nums">${escapeHtml(item.time || '')}</span>
+              </div>
+              ${item.reflection ? `<p class="text-sm text-ink-600 leading-relaxed break-words">「${escapeHtml(item.reflection)}」</p>` : `<p class="text-xs text-ink-400 italic">（完成每日讀經五分鐘）</p>`}
+            </div>
+            <button data-checkin-id="${escapeHtml(item.id)}" title="刪除誤打紀錄" class="p-2 rounded-xl text-ink-400 hover:text-red-600 hover:bg-red-50 transition shrink-0">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path>
+              </svg>
+            </button>
+          </div>
+        `).join('');
+      }
+
+      // Render Pending Members List
+      const pendingMembers = members.filter(m => !doneMembersSet.has(m));
+      document.getElementById('pending-list-count').textContent = pendingMembers.length;
+      const pendingContainer = document.getElementById('pending-list');
+
+      if (pendingMembers.length === 0) {
+        pendingContainer.innerHTML = `<span class="text-sm text-sage-700 font-semibold py-1">🎉 全班班員皆已完成讀經！</span>`;
+      } else {
+        pendingContainer.innerHTML = groupedRoster().map(({ group, members }) => {
+          const pending = members.filter(({ name }) => !doneMembersSet.has(name));
+          if (!pending.length) return '';
+          return `
+            <section>
+              <h4 class="mb-1.5 text-sm font-semibold text-sage-800">${group}</h4>
+              <div class="flex flex-wrap gap-2">
+                ${pending.map(({ name }) => `
+                  <button data-checkin-member="${escapeHtml(name)}" class="px-3.5 py-2 rounded-xl bg-parchment hover:bg-sage-50 border border-stone-200 hover:border-sage-300 text-sm text-ink-900 font-medium transition active:scale-95">
+                    ${escapeHtml(name)}
+                  </button>
+                `).join('')}
+              </div>
+            </section>
+          `;
+        }).join('');
+      }
+
+      // Render Weekly Matrix (Mon - Sun)
+      renderWeeklyMatrix();
+      renderBonusDashboard();
+    }
+
+    function renderWeeklyMatrix() {
+      const weekDates = getWeekDates(selectedDate);
+      document.getElementById('weekly-range-label').textContent =
+        `週期：${weekDates[0].shortDate}（週一）至 ${weekDates[6].shortDate}（週日）`;
+
+      const headerEl = document.getElementById('weekly-table-header');
+      headerEl.innerHTML = `
+        <th class="py-2.5 pr-3 font-semibold text-ink-900 whitespace-nowrap">班員姓名</th>
+        ${weekDates.map(d => `
+          <th class="py-2.5 px-1.5 text-center font-medium whitespace-nowrap ${d.dateStr === selectedDate ? 'text-sage-800 font-bold bg-sage-50/70 rounded-t-lg' : ''}">
+            <div>${d.label}</div>
+            <div class="text-[10px] text-ink-400 font-normal">${d.shortDate}</div>
+          </th>
+        `).join('')}
+        <th class="py-2.5 pl-2 text-right font-semibold text-ink-900 whitespace-nowrap">達成</th>
+      `;
+
+      const bodyEl = document.getElementById('weekly-table-body');
+      bodyEl.innerHTML = groupedRoster().filter(({ members }) => members.length)
+        .map(({ group, members }) => `
+          <tr class="bg-sage-50">
+            <th colspan="${weekDates.length + 2}" class="py-2 text-left font-semibold text-sage-800">${group}</th>
+          </tr>
+          ${members.map(({ name }) => renderWeeklyRow(name, weekDates)).join('')}
+        `).join('');
+    }
+
+    function renderWeeklyRow(member, weekDates) {
+      let weekCount = 0;
+      const cells = weekDates.map(d => {
+        const hasChecked = checkins.some(c => c.date === d.dateStr && c.member === member);
+        if (hasChecked) weekCount++;
+        return `
+          <td class="py-2.5 px-1.5 text-center ${d.dateStr === selectedDate ? 'bg-sage-50/40' : ''}">
+            ${hasChecked
+              ? `<span class="inline-flex items-center justify-center w-6 h-6 rounded-full bg-sage-600 text-white text-xs font-bold shadow-2xs">✓</span>`
+              : `<span class="inline-flex items-center justify-center w-6 h-6 text-stone-300 text-sm">•</span>`
+            }
+          </td>
+        `;
+      }).join('');
+
+      return `
+        <tr class="hover:bg-parchment/70 transition">
+          <td class="py-2.5 pr-3 font-medium text-ink-900 whitespace-nowrap">${escapeHtml(member)}</td>
+          ${cells}
+          <td class="py-2.5 pl-2 text-right text-xs font-semibold tabular-nums whitespace-nowrap ${weekCount === 7 ? 'text-amber-600' : 'text-sage-700'}">
+            ${weekCount}/7 天
+          </td>
+        </tr>
+      `;
+    }
+
+    function renderModalMemberList() {
+      const container = document.getElementById('modal-member-list');
+      container.innerHTML = groupedRoster().map(({ group, members }) => `
+        <section>
+          <h4 class="mb-1.5 text-sm font-semibold text-sage-800">${group}（${members.length} 人）</h4>
+          <div class="flex flex-wrap gap-2">
+            ${members.map(({ name }) => renderMemberPill(name)).join('')}
+          </div>
+        </section>
+      `).join('');
+    }
+
+    function renderMemberPill(name) {
+      return `
+        <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-parchment border border-stone-200 text-sm text-ink-900 font-medium">
+          <span>${escapeHtml(name)}</span>
+          <button data-remove-member="${escapeHtml(name)}" title="移除班員" class="text-ink-400 hover:text-red-600 ml-0.5">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+            </svg>
+          </button>
+        </span>
+      `;
+    }
+
+    // ==================== USER INTERACTIONS & ACTIONS ====================
+    window.switchTab = function(tabName) {
+      const checkinView = document.getElementById('view-checkin');
+      const dashboardView = document.getElementById('view-dashboard');
+      const btnCheckin = document.getElementById('tab-btn-checkin');
+      const btnDashboard = document.getElementById('tab-btn-dashboard');
+
+      if (tabName === 'checkin') {
+        checkinView.classList.remove('hidden');
+        dashboardView.classList.add('hidden');
+        btnCheckin.className = "flex-1 py-3 text-sm sm:text-base font-semibold border-b-2 border-sage-700 text-sage-800 transition flex items-center justify-center gap-2";
+        btnDashboard.className = "flex-1 py-3 text-sm sm:text-base font-medium border-b-2 border-transparent text-ink-600 hover:text-sage-700 transition flex items-center justify-center gap-2";
+      } else {
+        checkinView.classList.add('hidden');
+        dashboardView.classList.remove('hidden');
+        btnDashboard.className = "flex-1 py-3 text-sm sm:text-base font-semibold border-b-2 border-sage-700 text-sage-800 transition flex items-center justify-center gap-2";
+        btnCheckin.className = "flex-1 py-3 text-sm sm:text-base font-medium border-b-2 border-transparent text-ink-600 hover:text-sage-700 transition flex items-center justify-center gap-2";
+        renderDashboard();
+      }
+    };
+
+    window.selectScripture = function(name) {
+      const input = document.getElementById('scripture-input');
+      input.value = name;
+      input.focus();
+      const len = input.value.length;
+      input.setSelectionRange(len, len);
+    };
+
+    window.updateCharCount = function() {
+      const val = document.getElementById('reflection-input').value;
+      document.getElementById('char-count').textContent = `${val.length} / 120`;
+    };
+
+    window.handleMemberSelect = function() {
+      updateSelectedMemberHint();
+      renderBonusForm();
+    };
+
+    window.quickCheckinFor = function(name) {
+      const selectEl = document.getElementById('member-select');
+      selectEl.value = name;
+      handleMemberSelect();
+      switchTab('checkin');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      showToast(`已帶入「${name}」，請填寫經典後送出`);
+    };
+
+    function canWrite() {
+      if (standalone || isCloudConnected) return true;
+      showToast('班級資料尚未連線，請查看頁面上的連線狀態。');
+      return false;
+    }
+
+    window.submitCheckin = async function() {
+      if (!canWrite()) return;
+      const name = document.getElementById('member-select').value.trim();
+      const scripture = document.getElementById('scripture-input').value.trim();
+      const reflection = document.getElementById('reflection-input').value.trim();
+
+      if (!name) {
+        showToast("請先選擇您的班員姓名喔！");
+        document.getElementById('member-select').focus();
+        return;
+      }
+
+      if (!scripture) {
+        showToast("請輸入或點選今日閱讀的經典！");
+        document.getElementById('scripture-input').focus();
+        return;
+      }
+
+      const todayStr = getTodayStr();
+      // Deterministic doc ID per date + member so re-submitting updates cleanly without duplicates
+      const existing = checkins.find(record => record.date === todayStr && record.member === name);
+      const docId = existing?.id ?? `${todayStr}_${encodeURIComponent(name)}`;
+      const recordData = {
+        date: todayStr,
+        member: name,
+        scripture: scripture,
+        reflection: reflection,
+        time: getCurrentTimeStr(),
+        timestamp: Date.now()
+      };
+
+      const btn = document.getElementById('submit-checkin-btn');
+      btn.disabled = true;
+      btn.classList.add('opacity-70');
+
+      try {
+        if (!standalone) {
+          const docRef = doc(db, 'artifacts', appId, 'public', 'data', 'checkins', docId);
+          await setDoc(docRef, recordData);
+        } else {
+          // Offline standalone fallback
+          const idx = checkins.findIndex(c => c.id === docId);
+          if (idx >= 0) {
+            checkins[idx] = { id: docId, ...recordData };
+          } else {
+            checkins.push({ id: docId, ...recordData });
+          }
+          renderAllViews();
+        }
+
+        // Clear reflection field for next entry and switch to overview
+        document.getElementById('reflection-input').value = '';
+        updateCharCount();
+        selectedDate = todayStr;
+        document.getElementById('overview-date-picker').value = todayStr;
+
+        showToast(`🙏 感恩 ${name}！今日讀經已打卡完成`);
+        switchTab('dashboard');
+      } catch (err) {
+        console.error("Submit checkin error:", err);
+        showToast(err.code === 'permission-denied'
+          ? '打卡未儲存，請確認資料符合 Firestore 規則。'
+          : '打卡儲存時發生異常，請稍後再試。');
+      } finally {
+        btn.disabled = false;
+        btn.classList.remove('opacity-70');
+      }
+    };
+
+    // ==================== DELETE MODAL LOGIC ====================
+    window.openDeleteModal = function(id, memberName) {
+      pendingDeleteId = id;
+      document.getElementById('delete-modal-desc').textContent = `確定要刪除「${memberName}」的這筆打卡紀錄嗎？`;
+      document.getElementById('delete-modal').classList.remove('hidden');
+    };
+
+    window.closeDeleteModal = function() {
+      pendingDeleteId = null;
+      document.getElementById('delete-modal').classList.add('hidden');
+    };
+
+    window.confirmDeleteRecord = async function() {
+      if (!pendingDeleteId || !canWrite()) return;
+      const targetId = pendingDeleteId;
+      closeDeleteModal();
+
+      try {
+        if (!standalone) {
+          const docRef = doc(db, 'artifacts', appId, 'public', 'data', 'checkins', targetId);
+          await deleteDoc(docRef);
+        } else {
+          checkins = checkins.filter(c => c.id !== targetId);
+          renderAllViews();
+        }
+        showToast("已刪除該筆打卡紀錄");
+      } catch (err) {
+        console.error("Delete error:", err);
+        showToast(err.code === 'permission-denied'
+          ? 'Firestore 拒絕刪除，請確認目前發布的規則。'
+          : '刪除失敗，請稍後再試。');
+      }
+    };
+
+    // ==================== DATE SWITCHER LOGIC ====================
+    window.handleDateChange = function(newDate) {
+      if (!newDate) return;
+      selectedDate = newDate;
+      renderDashboard();
+    };
+
+    window.shiftSelectedDate = function(deltaDays) {
+      const [y, m, d] = selectedDate.split('-').map(Number);
+      const dt = new Date(y, m - 1, d);
+      dt.setDate(dt.getDate() + deltaDays);
+      const ny = dt.getFullYear();
+      const nm = String(dt.getMonth() + 1).padStart(2, '0');
+      const nd = String(dt.getDate()).padStart(2, '0');
+      selectedDate = `${ny}-${nm}-${nd}`;
+      document.getElementById('overview-date-picker').value = selectedDate;
+      renderDashboard();
+    };
+
+    window.resetToToday = function() {
+      selectedDate = getTodayStr();
+      document.getElementById('overview-date-picker').value = selectedDate;
+      renderDashboard();
+    };
+
+    // ==================== LINE SUMMARY COPY & CSV EXPORT ====================
+    window.copyLineReport = function() {
+      const members = roster.map(({ name }) => name);
+      const dayRecords = checkins.filter(c => c.date === selectedDate);
+      const doneSet = new Set(dayRecords.map(c => c.member));
+      const doneCount = members.filter(m => doneSet.has(m)).length;
+      const pendingList = members.filter(m => !doneSet.has(m));
+
+      let lines = [
+        `📖 崇華班・每日讀經五分鐘打卡總表`,
+        `📅 日期：${formatDisplayDate(selectedDate)}`,
+        `📊 進度：${doneCount} / ${members.length} 位班員已完成`,
+        ``
+      ];
+
+      if (dayRecords.length === 0) {
+        lines.push(`（本日尚無打卡紀錄）`);
+      } else {
+        lines.push(`✅ 已完成名單：`);
+        dayRecords.forEach((rec, idx) => {
+          const notePart = rec.reflection ? ` — ${rec.reflection}` : '';
+          lines.push(`${idx + 1}. ${rec.member}｜${rec.scripture}${notePart}`);
+        });
+      }
+
+      if (pendingList.length > 0) {
+        lines.push(``);
+        lines.push(`⏳ 尚未打卡（${pendingList.length}位）：${pendingList.join('、')}`);
+      } else {
+        lines.push(``);
+        lines.push(`🎉 全班皆已圓滿完成今日讀經！`);
+      }
+
+      const summaryText = lines.join('\n');
+
+      // Use execCommand('copy') for maximum compatibility inside iframes
+      const textarea = document.createElement('textarea');
+      textarea.value = summaryText;
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.select();
+      try {
+        document.execCommand('copy');
+        showToast("📋 已複製今日打卡總表！可直接貼上 LINE 群組");
+      } catch (err) {
+        console.error("Copy failed:", err);
+        showToast("複製失敗，請手動選取複製");
+      }
+      document.body.removeChild(textarea);
+    };
+
+    window.exportCSV = function() {
+      const weekDates = getWeekDates(selectedDate);
+      const header = ['組別', '班員姓名', ...weekDates.map(d => `${d.shortDate}(${d.label})`), '本週達成天數'];
+      const rows = [header];
+
+      const sortedRoster = groupedRoster().flatMap(({ members }) => members);
+      for (const { group, name } of sortedRoster) {
+        let count = 0;
+        const dayStatuses = weekDates.map(d => {
+          const rec = checkins.find(c => c.date === d.dateStr && c.member === name);
+          if (rec) {
+            count++;
+            return `已讀(${rec.scripture})`;
+          }
+          return '未讀';
+        });
+        rows.push([group, name, ...dayStatuses, `${count}/7`]);
+      }
+
+      const csvContent = '\uFEFF' + rows.map(row => row.map(cell => {
+        const text = String(cell);
+        const safeText = /^[\s\uFEFF]*[=+@-]|^[\t\r\n]/.test(text) ? "'" + text : text;
+        return `"${safeText.replace(/"/g, '""')}"`;
+      }).join(',')).join('\r\n');
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.setAttribute('download', `崇華班讀經檢視表_${weekDates[0].dateStr}_至_${weekDates[6].dateStr}.csv`);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+      showToast("已匯出本週精進檢視表 CSV 檔案");
+    };
+
+    // ==================== MEMBER MANAGEMENT MODAL ====================
+    window.openMemberModal = function() {
+      renderModalMemberList();
+      document.getElementById('member-modal').classList.remove('hidden');
+    };
+
+    window.closeMemberModal = function() {
+      document.getElementById('member-modal').classList.add('hidden');
+    };
+
+    async function saveMembersList(newList) {
+      if (!canWrite()) return false;
+
+      if (standalone) {
+        roster = newList;
+        renderAllViews();
+        return true;
+      }
+
+      try {
+        const membersDoc = doc(db, 'artifacts', appId, 'public', 'data', 'settings', 'members');
+        await setDoc(membersDoc, { list: newList, updatedAt: Date.now() });
+        return true;
+      } catch (error) {
+        console.error('Save members list error:', error.code);
+        showToast(error.code === 'permission-denied'
+          ? '無法寫入班員名單，請確認資料符合 Firestore 規則。'
+          : '無法儲存班員名單，請稍後再試。');
+        return false;
+      }
+    }
+
+    window.addNewMember = async function() {
+      const input = document.getElementById('new-member-name');
+      const name = input.value.trim();
+      if (!name) return;
+      const group = document.getElementById('new-member-group').value;
+      if (!GROUPS.includes(group)) return;
+      if (roster.length >= 100) {
+        showToast("班員名單最多 100 人");
+        return;
+      }
+      if (roster.some(member => member.name === name)) {
+        showToast("這位班員已經在名單中囉！");
+        return;
+      }
+      if (!(await saveMembersList([...roster, { group, name }]))) return;
+      input.value = '';
+      showToast(`已新增班員「${name}」`);
+    };
+
+    window.removeMember = async function(name) {
+      if (roster.length <= 1) {
+        showToast("名單至少需保留一位班員");
+        return;
+      }
+      if (!(await saveMembersList(roster.filter(member => member.name !== name)))) return;
+      showToast(`已移除「${name}」`);
+    };
+
+    window.resetDefaultMembers = async function() {
+      if (!(await saveMembersList([...DEFAULT_ROSTER]))) return;
+      showToast(`已恢復崇華班 ${DEFAULT_ROSTER.length} 人預設名單`);
+    };
+
+    // ==================== 5-MINUTE MINDFULNESS TIMER ====================
+    function updateTimerDisplay() {
+      const mins = String(Math.floor(timerSeconds / 60)).padStart(2, '0');
+      const secs = String(timerSeconds % 60).padStart(2, '0');
+      document.getElementById('timer-display').textContent = `${mins}:${secs}`;
+    }
+
+    function playGentleChime() {
+      try {
+        if (typeof Tone !== 'undefined') {
+          Tone.start();
+          const synth = new Tone.MetalSynth({
+            frequency: 280,
+            envelope: { attack: 0.005, decay: 2.2, release: 1.5 },
+            harmonicity: 5.1,
+            modulationIndex: 16,
+            resonance: 3500,
+            octaves: 1.2
+          }).toDestination();
+          synth.volume.value = -10;
+          synth.triggerAttackRelease("C5", "2n");
+        }
+      } catch (e) {
+        console.warn("Audio chime skipped:", e);
+      }
+    }
+
+    window.toggleTimer = function() {
+      const btn = document.getElementById('timer-toggle-btn');
+      const hint = document.getElementById('timer-hint');
+
+      if (isTimerRunning) {
+        clearInterval(timerInterval);
+        isTimerRunning = false;
+        btn.textContent = "繼續";
+        btn.className = "px-4 py-2 rounded-xl bg-sage-700 hover:bg-sage-800 active:scale-95 text-white text-xs font-semibold transition shadow-sm";
+        hint.textContent = "計時已暫停，隨時可繼續靜心讀經";
+      } else {
+        if (timerSeconds <= 0) timerSeconds = 300;
+        isTimerRunning = true;
+        btn.textContent = "暫停";
+        btn.className = "px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 active:scale-95 text-white text-xs font-semibold transition shadow-sm";
+        hint.textContent = "靜心讀經中⋯⋯";
+
+        timerInterval = setInterval(() => {
+          timerSeconds--;
+          updateTimerDisplay();
+
+          if (timerSeconds <= 0) {
+            clearInterval(timerInterval);
+            isTimerRunning = false;
+            btn.textContent = "重新開始";
+            btn.className = "px-4 py-2 rounded-xl bg-sage-700 hover:bg-sage-800 active:scale-95 text-white text-xs font-semibold transition shadow-sm";
+            hint.textContent = "🙏 五分鐘圓滿！請填寫下方經典完成打卡";
+            playGentleChime();
+            showToast("🙏 五分鐘靜心讀經圓滿！請送出今日打卡");
+          }
+        }, 1000);
+      }
+    };
+
+    window.resetTimer = function() {
+      clearInterval(timerInterval);
+      isTimerRunning = false;
+      timerSeconds = 300;
+      updateTimerDisplay();
+      const btn = document.getElementById('timer-toggle-btn');
+      btn.textContent = "開始";
+      btn.className = "px-4 py-2 rounded-xl bg-sage-700 hover:bg-sage-800 active:scale-95 text-white text-xs font-semibold transition shadow-sm";
+      document.getElementById('timer-hint').textContent = "定心平氣，時間到會發出清脆引磬提示音";
+    };
+
+    // ==================== UTILITIES ====================
+    let toastTimeout = null;
+    window.showToast = function(msg) {
+      const toast = document.getElementById('toast');
+      document.getElementById('toast-message').textContent = msg;
+      toast.classList.remove('opacity-0', '-translate-y-2');
+      toast.classList.add('opacity-100', 'translate-y-0');
+
+      clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => {
+        toast.classList.remove('opacity-100', 'translate-y-0');
+        toast.classList.add('opacity-0', '-translate-y-2');
+      }, 2800);
+    };
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    // Start app on load
+    window.addEventListener('DOMContentLoaded', initApp);
+  </script>
+</body>
+</html>

@@ -91,8 +91,19 @@
       flex-shrink: 0;
     }
     .weekly-scroll table {
-      min-width: 30rem;
+      min-width: 52rem;
+      border-collapse: separate;
+      border-spacing: 0;
     }
+    .weekly-member-name {
+      position: sticky;
+      left: 0;
+      z-index: 1;
+      background: #FFFFFF;
+      box-shadow: 2px 0 3px -2px rgba(46, 90, 68, 0.25);
+    }
+    #weekly-table-header .weekly-member-name { background: #F2F7F4; z-index: 2; }
+    #weekly-table-body tr { box-shadow: inset 0 -1px 0 #f5f5f4; }
     .weekly-scroll th:first-child, .weekly-scroll td:first-child {
       min-width: 4.75rem;
       max-width: 14rem;
@@ -278,6 +289,21 @@
             <span>✨ 完成今日讀經打卡</span>
           </button>
         </div>
+
+        <!-- Optional bonus tasks: original check-in stays unchanged -->
+        <details id="bonus-panel" class="border-t border-stone-100 pt-3">
+          <summary class="cursor-pointer rounded-xl border border-sage-200 bg-sage-50 p-3 text-base font-semibold text-sage-800">＋ 額外加分任務（選填）</summary>
+          <div class="space-y-3 pt-3">
+            <p class="text-sm text-ink-600">使用上方選取的姓名。加分不影響原本的讀經打卡。</p>
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <label for="bonus-date" class="font-medium">登記日期</label>
+              <input id="bonus-date" type="date" class="rounded-xl border border-stone-200 bg-parchment p-2" onchange="renderBonusForm()">
+            </div>
+            <p id="bonus-status" class="text-sm text-ink-600" role="status"></p>
+            <div id="bonus-actions" class="grid gap-2 sm:grid-cols-2"></div>
+          </div>
+        </details>
+
       </div>
 
     </section>
@@ -370,17 +396,44 @@
         </div>
       </div>
 
-      <!-- Weekly Attendance Matrix (Mon - Sun) -->
+
+      <details class="overview-card responsive-card bg-white rounded-3xl p-6 zen-shadow border border-stone-200/60">
+        <summary class="cursor-pointer font-serif text-lg font-bold text-sage-800">額外加分統計</summary>
+        <div class="space-y-4 pt-4">
+          <p id="bonus-overview-status" class="text-sm text-ink-600" role="status"></p>
+          <div id="bonus-summary" class="grid gap-2 sm:grid-cols-2"></div>
+          <div id="bonus-groups" class="grid gap-2 sm:grid-cols-2"></div>
+          <h3 class="font-semibold text-sage-800">所選日期加分紀錄</h3>
+          <div id="bonus-records" class="space-y-2"></div>
+        </div>
+      </details>
+
+      <!-- Weekly Attendance and Bonus Matrix (merged-attendance-bonus-v3) -->
       <div class="weekly-card responsive-card bg-white rounded-3xl p-6 zen-shadow border border-stone-200/60 space-y-4">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h3 class="font-serif text-base font-bold text-sage-800">本週精進檢視表（週一至週日）</h3>
+            <h3 class="font-serif text-base font-bold text-sage-800">精進與個人累分成果</h3>
             <p id="weekly-range-label" class="text-xs text-ink-600 mt-0.5">方便班長與幹部一眼檢視全班本週出席狀況</p>
           </div>
           <span class="text-xs bg-sage-50 text-sage-700 px-2.5 py-1 rounded-xl font-medium border border-sage-200/60">✓ 已讀 / • 未讀</span>
         </div>
 
-        <div class="weekly-scroll overflow-x-auto" tabindex="0" role="region" aria-label="當週打卡表，可橫向捲動">
+
+        <div class="flex flex-col sm:flex-row sm:items-end gap-3">
+          <div class="flex-1 min-w-0">
+            <label for="personal-bonus-search" class="block text-sm font-medium text-ink-600 mb-1">搜尋班員</label>
+            <input id="personal-bonus-search" type="search" placeholder="輸入姓名或組別" oninput="renderWeeklyMatrix()" class="w-full rounded-xl border border-stone-200 bg-parchment px-3 py-2 text-base">
+          </div>
+          <div class="sm:w-40">
+            <label for="weekly-group-filter" class="block text-sm font-medium text-ink-600 mb-1">分組篩選</label>
+            <select id="weekly-group-filter" onchange="renderWeeklyMatrix()" class="w-full rounded-xl border border-stone-200 bg-parchment px-3 py-2 text-base">
+              <option value="">全部組別</option>
+            </select>
+          </div>
+        </div>
+        <p id="personal-bonus-range" class="text-sm text-ink-600" role="status"></p>
+
+        <div class="weekly-scroll overflow-x-auto" tabindex="0" role="region" aria-label="精進與個人累分成果表，可橫向捲動">
           <table class="w-full text-left border-collapse text-sm">
             <thead>
               <tr id="weekly-table-header" class="border-b border-stone-200 text-xs text-ink-600">
@@ -457,7 +510,7 @@
   <!-- Firebase & Application Logic -->
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
-    import { getFirestore, doc, setDoc, deleteDoc, onSnapshot, collection } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+    import { getFirestore, doc, setDoc, deleteDoc, onSnapshot, collection, runTransaction } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
     // ==================== CONSTANTS & DEFAULT DATA ====================
     const SCRIPTURES = [
@@ -496,6 +549,132 @@
     let timerSeconds = 300;
     let timerInterval = null;
     let isTimerRunning = false;
+
+
+    // ==================== OPTIONAL BONUS TASKS ====================
+    const BONUS_TASKS = Object.freeze([
+      {id:'encourage', label:'開口成全', points:5, daily:false, hint:'開口班期、活動開智慧、心靈鎖匙'},
+      {id:'guide', label:'渡眾', points:10, daily:false, hint:'實際參班、求道'},
+      {id:'scripture', label:'讀誦經典五分鐘', points:5, daily:true, hint:'論語、六祖壇經、道德經、性理題釋'},
+      {id:'choir', label:'合唱團練唱五分鐘', points:5, daily:true, hint:'每日限一次'}
+    ]);
+    let bonusRecords = [];
+    let bonusReady = standalone;
+    let bonusBusy = false;
+    let bonusError = '';
+    const bonusCollection = () => collection(db, 'artifacts', appId, 'public', 'data', 'bonusTasks');
+    const bonusTask = id => BONUS_TASKS.find(t => t.id === id);
+    const bonusSum = records => records.reduce((sum, record) => sum + record.points, 0);
+    const activeBonuses = () => bonusRecords.filter(r => r.revoked !== true);
+    const bonusDailyId = (date, member, taskId) => `${date}_${encodeURIComponent(member)}_${taskId}`;
+    function validBonus(record) {
+      return bonusTask(record.taskId) && typeof record.member === 'string' &&
+        /^\d{4}-\d{2}-\d{2}$/.test(record.date) && Number.isInteger(record.points) &&
+        record.points > 0 && record.points <= 100;
+    }
+    function attachBonusListener() {
+      onSnapshot(bonusCollection(), {includeMetadataChanges: true}, snapshot => {
+        if (!snapshot.metadata.fromCache) bonusReady = true;
+        if (!bonusReady) return;
+        bonusError = '';
+        bonusRecords = snapshot.docs.map(d => ({...d.data(), id:d.id})).filter(validBonus);
+        renderBonusForm();
+        renderBonusDashboard();
+      }, error => {
+        bonusReady = false;
+        bonusError = error.code === 'permission-denied' ? '加分資料尚未開放存取，請管理員檢查 Firestore 規則。' : '加分資料無法同步，請稍後重新載入。';
+        renderBonusForm();
+        renderBonusDashboard();
+      });
+    }
+    function renderBonusForm() {
+      const dateInput = document.getElementById('bonus-date');
+      const today = getTodayStr();
+      dateInput.max = today;
+      if (!dateInput.value) dateInput.value = today;
+      const member = document.getElementById('member-select').value;
+      const date = dateInput.value;
+      const validDate = /^\d{4}-\d{2}-\d{2}$/.test(date) && date <= today;
+      const entries = activeBonuses().filter(r => r.member === member && r.date === date);
+      document.getElementById('bonus-status').textContent = bonusError || (!bonusReady ? '加分資料連線中…' : !member ? '請先選擇您的姓名。' : `${member}｜所選日期加分：${bonusSum(entries)} 分`);
+      document.getElementById('bonus-actions').innerHTML = BONUS_TASKS.map(task => {
+        const n = entries.filter(r => r.taskId === task.id).length;
+        const done = task.daily && n > 0;
+        const disabled = !bonusReady || !member || !validDate || bonusBusy || done;
+        return `<button type="button" onclick="addBonus('${task.id}')" ${disabled ? 'disabled' : ''} class="w-full text-left min-h-[90px] rounded-2xl border border-sage-200 bg-sage-50 p-3 disabled:opacity-60 disabled:cursor-not-allowed hover:bg-sage-100">
+          <span class="flex items-center justify-between gap-2 font-bold text-base text-sage-800"><span>${task.label}</span><span>+${task.points}</span></span>
+          <span class="block text-sm text-ink-600 mt-1">${done ? '✓ 已完成' : `已登記 ${n} 次 · ${task.daily ? '每日一次' : '可多次登記'}`}</span>
+          <span class="block text-xs text-ink-600 mt-1">${task.hint}</span></button>`;
+      }).join('');
+    }
+    window.renderBonusForm = renderBonusForm;
+    window.addBonus = async function(taskId) {
+      const task = bonusTask(taskId);
+      const member = roster.find(r => r.name === document.getElementById('member-select').value);
+      const date = document.getElementById('bonus-date').value;
+      if (!task || !member || !bonusReady || bonusBusy || !/^\d{4}-\d{2}-\d{2}$/.test(date) || date > getTodayStr()) return;
+      if (task.daily && activeBonuses().some(r => r.date === date && r.member === member.name && r.taskId === taskId)) { showToast('這項任務已登記'); return; }
+      if (!task.daily && !confirm(`確定為「${member.name}」登記 ${task.label} +${task.points} 分？`)) return;
+      bonusBusy = true;
+      renderBonusForm();
+      const data = {date, member:member.name, group:member.group, taskId, points:task.points, timestamp:Date.now(), revoked:false};
+      try {
+        const id = task.daily ? bonusDailyId(date, member.name, taskId) : (standalone ? `${Date.now()}_${Math.random().toString(36).slice(2)}` : doc(bonusCollection()).id);
+        if (!standalone) {
+          const ref = doc(bonusCollection(), id);
+          if (task.daily) {
+            await runTransaction(db, async tx => {
+              const existing = await tx.get(ref);
+              if (existing.exists() && existing.data().revoked !== true) throw new Error('already-recorded');
+              tx.set(ref, data);
+            });
+          } else await setDoc(ref, data);
+        }
+        bonusRecords = [...bonusRecords.filter(r => r.id !== id), {...data, id}];
+        showToast(`${task.label}登記完成 +${task.points} 分`);
+      } catch (error) {
+        showToast(error.message === 'already-recorded' ? '這項任務已登記' : '加分未儲存，請確認連線或資料庫規則。');
+      } finally { bonusBusy = false; renderBonusForm(); renderBonusDashboard(); }
+    };
+    // Personal bonus results: entries are counted by the registered date, not the submission timestamp.
+    function getPersonalBonusTotals(records, members, referenceDate) {
+      const weekDates = new Set(getWeekDates(referenceDate).map(d => d.dateStr));
+      const month = referenceDate.slice(0, 7);
+      const stats = new Map(members.map(({name, group}) => [name, {name, group, total:0, week:0, month:0}]));
+      for (const record of records) {
+        if (record.revoked === true) continue;
+        if (!stats.has(record.member)) stats.set(record.member, {name:record.member, group:record.group || '', total:0, week:0, month:0});
+        const row = stats.get(record.member);
+        row.total += record.points;
+        if (weekDates.has(record.date)) row.week += record.points;
+        if (record.date.slice(0, 7) === month) row.month += record.points;
+      }
+      return [...stats.values()];
+    }
+    function renderBonusDashboard() {
+      const status = document.getElementById('bonus-overview-status');
+      status.textContent = bonusError || (!bonusReady ? '加分資料連線中…' : `日期：${formatDisplayDate(selectedDate)}；本週為週一至週日。`);
+      const day = activeBonuses().filter(r => r.date === selectedDate);
+      const dates = new Set(getWeekDates(selectedDate).map(d => d.dateStr));
+      const week = activeBonuses().filter(r => dates.has(r.date));
+      document.getElementById('bonus-summary').innerHTML = [['所選日期加分',bonusSum(day)],['本週加分',bonusSum(week)]].map(([label,value]) => `<div class="bg-sage-50 border border-sage-200 rounded-xl p-3"><div class="text-sm text-sage-700">${label}</div><strong class="text-2xl text-sage-800">${bonusReady ? value : '—'} 分</strong></div>`).join('');
+      document.getElementById('bonus-groups').innerHTML = bonusReady ? GROUPS.map(group => `<div class="bg-parchment rounded-xl p-3 text-sm flex justify-between gap-2"><span>${group}</span><strong>當日 ${bonusSum(day.filter(r => r.group === group))} / 本週 ${bonusSum(week.filter(r => r.group === group))} 分</strong></div>`).join('') : '';
+      renderWeeklyMatrix();
+      const rows = [...day].sort((a,b) => (b.timestamp || 0) - (a.timestamp || 0));
+      document.getElementById('bonus-records').innerHTML = !bonusReady ? '' : rows.length ? rows.map(r => `<div class="border border-stone-200 rounded-xl p-3 flex items-center justify-between gap-2"><div class="min-w-0 break-words"><strong>${escapeHtml(r.member)}</strong><div class="text-sm text-ink-600">${escapeHtml(r.group || '')} · ${escapeHtml(bonusTask(r.taskId).label)} · +${r.points} 分</div></div><button type="button" data-bonus-revoke="${escapeHtml(r.id)}" ${bonusBusy ? 'disabled' : ''} class="shrink-0 rounded-xl border border-stone-200 p-2 text-sm text-ink-600 hover:text-red-600">撤銷</button></div>`).join('') : '<p class="text-sm text-ink-600">這天尚無加分紀錄。</p>';
+    }
+    async function revokeBonus(id) {
+      const record = activeBonuses().find(r => r.id === id);
+      if (!record || !bonusReady || bonusBusy || !confirm(`撤銷「${record.member}」的 ${bonusTask(record.taskId).label} +${record.points} 分？`)) return;
+      bonusBusy = true;
+      renderBonusForm(); renderBonusDashboard();
+      try {
+        if (!standalone) await setDoc(doc(bonusCollection(),id), {revoked:true, revokedAt:Date.now()}, {merge:true});
+        bonusRecords = bonusRecords.map(r => r.id === id ? {...r, revoked:true} : r);
+        showToast('已撤銷加分紀錄');
+      } catch (e) { showToast('撤銷失敗，請確認 Firestore 規則或連線。'); }
+      finally { bonusBusy = false; renderBonusForm(); renderBonusDashboard(); }
+    }
 
     // ==================== DATE HELPERS ====================
     function getTodayStr() {
@@ -564,6 +743,10 @@
         if (button) removeMember(button.dataset.removeMember);
       });
 
+      document.getElementById('bonus-records').addEventListener('click', event => {
+        const button = event.target.closest('[data-bonus-revoke]');
+        if (button) revokeBonus(button.dataset.bonusRevoke);
+      });
       renderScriptureTags();
       document.getElementById('new-member-group').innerHTML = GROUPS.map(group =>
         `<option value="${group}">${group}</option>`
@@ -585,8 +768,12 @@
         const app = initializeApp(config);
         db = getFirestore(app);
         attachCloudListeners();
+        attachBonusListener();
       } catch (error) {
         console.error('Firebase init error:', error);
+        bonusError = '無法連接加分資料，請確認 Firebase Hosting 設定。';
+        renderBonusForm();
+        renderBonusDashboard();
         updateSyncStatusUI('error');
         showCloudStatus('無法載入 Firebase 設定，請確認網址與 Hosting 專案。');
       }
@@ -713,6 +900,7 @@
         selectEl.value = currentVal;
       }
       updateSelectedMemberHint();
+      renderBonusForm();
     }
 
     function updateSelectedMemberHint() {
@@ -808,61 +996,69 @@
         }).join('');
       }
 
-      // Render Weekly Matrix (Mon - Sun)
-      renderWeeklyMatrix();
+      // Render merged weekly matrix and bonus dashboard
+      renderBonusDashboard();
     }
 
     function renderWeeklyMatrix() {
       const weekDates = getWeekDates(selectedDate);
+      const [year, month] = selectedDate.split('-');
       document.getElementById('weekly-range-label').textContent =
-        `週期：${weekDates[0].shortDate}（週一）至 ${weekDates[6].shortDate}（週日）`;
-
+        `週期：${weekDates[0].dateStr}（週一）至 ${weekDates[6].dateStr}（週日）`;
+      document.getElementById('personal-bonus-range').textContent = bonusError || (!bonusReady ? '加分資料連線中；打卡紀錄仍可檢視。' : `加分：總累計為全部歷史；週累計依上方週期；月累計為 ${year} 年 ${Number(month)} 月。單位：分。`);
       const headerEl = document.getElementById('weekly-table-header');
       headerEl.innerHTML = `
-        <th class="py-2.5 pr-3 font-semibold text-ink-900 whitespace-nowrap">班員姓名</th>
+        <th scope="col" class="weekly-member-name py-2.5 px-2 font-semibold text-ink-900 whitespace-nowrap">班員姓名</th>
         ${weekDates.map(d => `
-          <th class="py-2.5 px-1.5 text-center font-medium whitespace-nowrap ${d.dateStr === selectedDate ? 'text-sage-800 font-bold bg-sage-50/70 rounded-t-lg' : ''}">
-            <div>${d.label}</div>
-            <div class="text-[10px] text-ink-400 font-normal">${d.shortDate}</div>
-          </th>
-        `).join('')}
-        <th class="py-2.5 pl-2 text-right font-semibold text-ink-900 whitespace-nowrap">達成</th>
-      `;
+          <th scope="col" class="py-2.5 px-1.5 text-center font-medium whitespace-nowrap ${d.dateStr === selectedDate ? 'text-sage-800 font-bold bg-sage-50/70 rounded-t-lg' : ''}">
+            <div>${d.label}</div><div class="text-[10px] text-ink-600 font-normal">${d.shortDate}</div>
+          </th>`).join('')}
+        <th scope="col" class="py-2.5 px-2 text-right font-semibold text-ink-900 whitespace-nowrap">達成</th>
+        <th scope="col" class="py-2.5 px-2 text-right font-semibold text-sage-800 whitespace-nowrap bg-sage-50 border-l border-sage-200">總累計</th>
+        <th scope="col" class="py-2.5 px-2 text-right font-semibold text-sage-800 whitespace-nowrap bg-sage-50">週累計</th>
+        <th scope="col" class="py-2.5 px-2 text-right font-semibold text-sage-800 whitespace-nowrap bg-sage-50">月累計</th>`;
 
       const bodyEl = document.getElementById('weekly-table-body');
-      bodyEl.innerHTML = groupedRoster().filter(({ members }) => members.length)
-        .map(({ group, members }) => `
-          <tr class="bg-sage-50">
-            <th colspan="${weekDates.length + 2}" class="py-2 text-left font-semibold text-sage-800">${group}</th>
-          </tr>
-          ${members.map(({ name }) => renderWeeklyRow(name, weekDates)).join('')}
-        `).join('');
+      const query = document.getElementById('personal-bonus-search').value.trim();
+      const groupFilter = document.getElementById('weekly-group-filter');
+      const selectedGroup = groupFilter.value;
+      const totals = getPersonalBonusTotals(activeBonuses(), roster, selectedDate);
+      const totalsByName = new Map(totals.map(row => [row.name, row]));
+      const currentNames = new Set(roster.map(r => r.name));
+      const historical = totals.filter(row => !currentNames.has(row.name));
+      const groups = [...groupedRoster().map(({group,members}) => ({key:group, label:group, members})),
+        ...(historical.length ? [{key:'__historical__', label:'歷史班員（未列入目前名單）', members:historical}] : [])];
+      groupFilter.innerHTML = '<option value="">全部組別</option>' + groups.map(g => `<option value="${escapeHtml(g.key)}">${escapeHtml(g.label)}</option>`).join('');
+      groupFilter.value = groups.some(g => g.key === selectedGroup) ? selectedGroup : '';
+      const visibleGroups = groups.filter(g => !groupFilter.value || g.key === groupFilter.value)
+        .map(g => ({...g, members:g.members.filter(member => !query || member.name.includes(query) || g.label.includes(query) || (member.group || '').includes(query))}))
+        .filter(g => g.members.length);
+      const columns = weekDates.length + 5;
+      bodyEl.innerHTML = visibleGroups.length ? visibleGroups.map(({label,members}) => `
+          <tr class="bg-sage-50"><th colspan="${columns}" scope="rowgroup" class="py-2 px-2 text-left font-semibold text-sage-800">${escapeHtml(label)}</th></tr>
+          ${members.map(({name}) => renderWeeklyRow(name, weekDates, totalsByName.get(name))).join('')}
+        `).join('') : `<tr><td colspan="${columns}" class="p-4 text-center text-ink-600">沒有符合的班員。</td></tr>`;
     }
+    window.renderWeeklyMatrix = renderWeeklyMatrix;
 
-    function renderWeeklyRow(member, weekDates) {
+    function renderWeeklyRow(member, weekDates, score) {
       let weekCount = 0;
       const cells = weekDates.map(d => {
         const hasChecked = checkins.some(c => c.date === d.dateStr && c.member === member);
         if (hasChecked) weekCount++;
-        return `
-          <td class="py-2.5 px-1.5 text-center ${d.dateStr === selectedDate ? 'bg-sage-50/40' : ''}">
-            ${hasChecked
-              ? `<span class="inline-flex items-center justify-center w-6 h-6 rounded-full bg-sage-600 text-white text-xs font-bold shadow-2xs">✓</span>`
-              : `<span class="inline-flex items-center justify-center w-6 h-6 text-stone-300 text-sm">•</span>`
-            }
-          </td>
-        `;
+        return `<td class="py-2.5 px-1.5 text-center ${d.dateStr === selectedDate ? 'bg-sage-50/40' : ''}">
+          ${hasChecked ? '<span class="inline-flex items-center justify-center w-6 h-6 rounded-full bg-sage-600 text-white text-xs font-bold" aria-label="已打卡">✓</span>' : '<span class="inline-flex items-center justify-center w-6 h-6 text-stone-400 text-sm" aria-label="未打卡">•</span>'}
+        </td>`;
       }).join('');
-
-      return `
-        <tr class="hover:bg-parchment/70 transition">
-          <td class="py-2.5 pr-3 font-medium text-ink-900 whitespace-nowrap">${escapeHtml(member)}</td>
+      const points = key => bonusReady ? (score?.[key] ?? 0) : '—';
+      return `<tr class="hover:bg-parchment/70 transition">
+          <th scope="row" class="weekly-member-name py-2.5 px-2 text-left font-medium text-ink-900">${escapeHtml(member)}</th>
           ${cells}
-          <td class="py-2.5 pl-2 text-right text-xs font-semibold tabular-nums whitespace-nowrap ${weekCount === 7 ? 'text-amber-600' : 'text-sage-700'}">
-            ${weekCount}/7 天
-          </td>
-        </tr>
-      `;
+          <td class="py-2.5 px-2 text-right text-xs font-semibold tabular-nums whitespace-nowrap ${weekCount === 7 ? 'text-amber-600' : 'text-sage-700'}">${weekCount}/7 天</td>
+          <td class="py-2.5 px-2 text-right font-bold text-sage-800 tabular-nums bg-sage-50/60 border-l border-sage-200">${points('total')}</td>
+          <td class="py-2.5 px-2 text-right tabular-nums bg-sage-50/60">${points('week')}</td>
+          <td class="py-2.5 px-2 text-right tabular-nums bg-sage-50/60">${points('month')}</td>
+        </tr>`;
     }
 
     function renderModalMemberList() {
@@ -926,6 +1122,7 @@
 
     window.handleMemberSelect = function() {
       updateSelectedMemberHint();
+      renderBonusForm();
     };
 
     window.quickCheckinFor = function(name) {
