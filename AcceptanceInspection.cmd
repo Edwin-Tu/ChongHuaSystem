@@ -1,0 +1,1 @@
+Start-Process .\public\index.html

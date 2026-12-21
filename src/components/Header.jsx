@@ -1,0 +1,66 @@
+import { useApp } from '../context/AppContext.jsx';
+
+export default function Header() {
+  const { activeTab, adminApproved, adminUser, headerDate, syncMode, switchTab } = useApp();
+  const online = syncMode === 'online';
+  const syncLabels = {
+    offline: '本機練習模式',
+    connecting: '雲端連線中…',
+    error: '雲端無法讀取',
+  };
+  const adminLabel = adminApproved ? '管理員檢視' : adminUser ? '等待驗證' : '管理員登入';
+
+  return (
+    <header className="bg-white/95 backdrop-blur-md border-b border-stone-200/80 sticky top-0 z-30">
+      <div className="page-shell mx-auto px-4 py-3.5 flex items-center justify-between">
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-2xl bg-sage-700 text-amber-100 flex items-center justify-center font-serif text-xl font-bold shadow-sm shrink-0">
+            崇
+          </div>
+          <div>
+            <h1 className="font-serif text-base sm:text-xl font-bold text-sage-800 tracking-wide">崇華班・每日讀經五分鐘</h1>
+            <div className="text-xs text-ink-600 flex items-center gap-2 mt-0.5 flex-wrap">
+              <span id="header-date">{headerDate}</span>
+              <span
+                id="sync-badge"
+                className={online
+                  ? 'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-medium border border-emerald-200/70'
+                  : 'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-stone-100 text-ink-600 font-medium border border-stone-200/80'}
+              >
+                <span
+                  id="sync-dot"
+                  className={online ? 'w-2 h-2 rounded-full bg-emerald-500' : 'w-2 h-2 rounded-full bg-stone-400'}
+                />
+                <span id="sync-status">{online ? '即時雲端已連線' : syncLabels[syncMode]}</span>
+              </span>
+            </div>
+          </div>
+        </div>
+
+        {/* Manual administrator approval (admin-access-v1) */}
+        <button
+          id="admin-header-btn"
+          onClick={() => switchTab('dashboard')}
+          className="text-xs sm:text-sm px-3 py-2 rounded-xl bg-sage-50 text-sage-800 font-semibold border border-sage-200 shrink-0"
+        >
+          {adminLabel}
+        </button>
+      </div>
+
+      {/* Navigation Tabs */}
+      <div className="page-shell mx-auto px-4">
+        <nav className="flex gap-2">
+          <button
+            id="tab-btn-checkin"
+            onClick={() => switchTab('checkin')}
+            aria-current={activeTab === 'checkin' ? 'page' : undefined}
+            className="flex-1 py-3 text-sm sm:text-base font-semibold border-b-2 border-sage-700 text-sage-800 transition flex items-center justify-center gap-2"
+          >
+            <span>✍️ 每日讀經打卡</span>
+          </button>
+          <span id="badge-count" className="hidden" aria-hidden="true" />
+        </nav>
+      </div>
+    </header>
+  );
+}
