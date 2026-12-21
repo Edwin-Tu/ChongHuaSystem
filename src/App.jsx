@@ -10,12 +10,12 @@ import DashboardPage from './pages/DashboardPage.jsx';
 
 export default function App() {
   const {
-    activeTab, adminApproved, adminCheckinsReady, bonusReady, adminHistoryError,
+    activeTab, adminApproved,
     cloudStatusMessage,
   } = useApp();
 
   const showCheckin = activeTab === 'checkin';
-  const dashboardReady = adminApproved && adminCheckinsReady && bonusReady && !adminHistoryError;
+  const dashboardReady = adminApproved;
   const showAdminGate = !showCheckin && !dashboardReady;
   const showDashboard = !showCheckin && dashboardReady;
 

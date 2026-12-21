@@ -1,15 +1,13 @@
 import { useApp } from '../context/AppContext.jsx';
-import ProgressOverview from '../components/dashboard/ProgressOverview.jsx';
-import CheckedInList from '../components/dashboard/CheckedInList.jsx';
-import PendingList from '../components/dashboard/PendingList.jsx';
-import BonusOverview from '../components/dashboard/BonusOverview.jsx';
-import WeeklyMatrix from '../components/dashboard/WeeklyMatrix.jsx';
+import DataView from '../components/dashboard/DataView.jsx';
 
 export default function DashboardPage() {
-  const { adminUser, adminLogout, openMemberModal } = useApp();
+  const {
+    adminUser, adminLogout, openMemberModal, switchTab,
+  } = useApp();
 
   return (
-    <section id="view-dashboard" className="page-grid dashboard-grid">
+    <section id="view-dashboard" className="page-grid">
       <div className="overview-card bg-white rounded-3xl p-4 zen-shadow border border-stone-200 flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
           <h2 className="font-serif font-bold text-lg text-sage-800">管理員檢視</h2>
@@ -33,11 +31,18 @@ export default function DashboardPage() {
         </div>
       </div>
 
-      <ProgressOverview />
-      <CheckedInList />
-      <PendingList />
-      <BonusOverview />
-      <WeeklyMatrix />
+      <nav className="flex gap-2 bg-white rounded-2xl p-1.5 zen-shadow border border-stone-200" aria-label="管理員功能分頁">
+        <button id="admin-tab-checkin" type="button" onClick={() => switchTab('checkin')}
+          className="flex-1 py-2.5 px-4 rounded-xl text-sm font-semibold text-ink-600 hover:bg-sage-50 hover:text-sage-800 transition">
+          📝 打卡
+        </button>
+        <button id="admin-tab-view" type="button" aria-current="page"
+          className="flex-1 py-2.5 px-4 rounded-xl text-sm font-semibold bg-sage-700 text-white shadow-sm">
+          🔍 檢視
+        </button>
+      </nav>
+
+      <DataView />
     </section>
   );
 }

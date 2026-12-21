@@ -1,5 +1,8 @@
 import { useApp } from '../context/AppContext.jsx';
 
+// Paste the personal LINE add-friend URL here when available.
+const LINE_CONTACT_URL = 'https://line.me/ti/p/iu3NI1NkLv';
+
 export default function AdminGatePage() {
   const {
     STANDALONE, adminUser, adminApproved, adminApprovalState, adminLoginBusy,
@@ -26,7 +29,7 @@ export default function AdminGatePage() {
         ? '目前無法確認身分，請稍後重新登入。'
         : adminApprovalState === 'checking'
           ? '正在確認管理員權限…'
-          : 'Google 登入成功。請將 Gmail 與 UID 提供給負責人進行人工驗證；尚未核准前無法讀取班級歷史資料。';
+          : '前賢、點傳師好，請耐心等待管理員進行身分驗證。請透過下方聯絡資訊提供登入使用的 Gmail 與驗證識別碼（UID）；核准後即可檢視歷史紀錄。';
   } else {
     title = '管理員身分已驗證';
     message = adminHistoryError || '正在載入管理資料…';
@@ -35,6 +38,7 @@ export default function AdminGatePage() {
   const showGoogleButton = !adminUser && !STANDALONE;
   const showRetryButton = adminApproved && Boolean(adminHistoryError);
   const showLogoutButton = Boolean(adminUser);
+  const showApprovalContact = !STANDALONE && Boolean(adminUser) && !adminApproved && adminApprovalState === 'pending';
 
   return (
     <section
@@ -51,6 +55,13 @@ export default function AdminGatePage() {
         <p>Gmail：<strong id="admin-email">{adminUser?.email || ''}</strong></p>
         <p>驗證識別碼（UID）：<span id="admin-uid">{adminUser?.uid || ''}</span></p>
       </div>
+      {showApprovalContact && (
+        <div className="rounded-xl border border-sage-200 bg-sage-50 px-4 py-3 space-y-2 text-sm leading-relaxed text-ink-900" aria-label="管理員聯絡資訊">
+          <h3 className="font-semibold text-sage-800">管理員聯絡資訊</h3>
+          <p className="break-words">Gmail：<a href="mailto:hc1053203@gmail.com" className="font-medium text-sage-800 underline underline-offset-2">hc1053203@gmail.com</a></p>
+          <p className="break-words">LINE ID： edwin-tu</p>
+        </div>
+      )}
       <button
         id="admin-google-btn"
         type="button"

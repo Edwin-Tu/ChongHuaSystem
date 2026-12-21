@@ -6,9 +6,10 @@ import BonusPanel from '../components/BonusPanel.jsx';
 
 export default function CheckinPage({ hidden = false }) {
   const {
-    roster, effectiveGroup, effectiveMember, groupMembers, setSelectedGroup,
+    effectiveGroup, effectiveMember, groupMembers, setSelectedGroup,
     setSelectedMember, hasSessionCheckin, scriptureInput, setScriptureInput,
     reflectionInput, setReflectionInput, submitCheckin, submitting,
+    switchTab,
   } = useApp();
   const scriptureRef = useRef(null);
   // Keep the visible selection valid even before the roster sync effect runs.
@@ -38,6 +39,12 @@ export default function CheckinPage({ hidden = false }) {
 
   return (
     <section id="view-checkin" className={`page-grid checkin-grid${hidden ? ' hidden' : ''}`}>
+      {/* Administrator access notice (react-admin-notice-v1) */}
+      <aside className="col-span-full rounded-xl border border-sage-200 bg-sage-50 px-3 py-2 text-xs sm:text-sm leading-relaxed text-sage-800">
+        因應系統需求調整，敬請需要檢視歷史紀錄的前賢、點傳師，使用
+        <button type="button" onClick={() => switchTab('dashboard')} className="font-semibold underline underline-offset-2">管理員登入</button>。
+      </aside>
+
       {/* 5-Minute Mindfulness Timer Card */}
       <TimerCard />
 

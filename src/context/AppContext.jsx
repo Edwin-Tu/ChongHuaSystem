@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  collection, deleteDoc, doc, onSnapshot, query, runTransaction, setDoc, where,
+  collection, deleteDoc, doc, getDocsFromServer, onSnapshot, query, runTransaction, setDoc, where,
 } from 'firebase/firestore';
 import {
   GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signOut,
@@ -67,16 +67,19 @@ export function AppProvider({ children }) {
   const [adminLoginBusy, setAdminLoginBusy] = useState(false);
   const [authAvailable, setAuthAvailable] = useState(false);
   const [activeTab, setActiveTab, activeTabRef] = useStateWithRef('checkin');
+  const [adminSection, setAdminSection, adminSectionRef] = useStateWithRef('view');
   const [selectedDate, setSelectedDate, selectedDateRef] = useStateWithRef(getTodayStr);
+  const [viewGroupFilter, setViewGroupFilterState] = useState('');
+  const [viewMemberFilter, setViewMemberFilterState] = useState('');
+  const [viewStartDate, setViewStartDateState, viewStartDateRef] = useStateWithRef(getTodayStr);
+  const [viewEndDate, setViewEndDateState, viewEndDateRef] = useStateWithRef(getTodayStr);
+  const [adminCheckinsLoading, setAdminCheckinsLoading] = useState(false);
 
   const dbRef = useRef(null);
   const authRef = useRef(null);
   const authGenerationRef = useRef(0);
   const historyGenerationRef = useRef(0);
   const adminApprovalUnsubRef = useRef(null);
-  const checkinsUnsubRef = useRef(null);
-  const bonusUnsubRef = useRef(null);
-  const historyWeekRef = useRef('');
 
   // ==================== CHECK-IN FORM STATE ====================
   const [selectedGroup, setSelectedGroup, selectedGroupRef] = useStateWithRef('');
@@ -146,12 +149,8 @@ export function AppProvider({ children }) {
 
   const clearAdminHistory = useCallback(() => {
     historyGenerationRef.current += 1;
-    if (checkinsUnsubRef.current) checkinsUnsubRef.current();
-    if (bonusUnsubRef.current) bonusUnsubRef.current();
-    checkinsUnsubRef.current = null;
-    bonusUnsubRef.current = null;
-    historyWeekRef.current = '';
     setAdminCheckinsReady(false);
+    setAdminCheckinsLoading(false);
     setBonusReady(false);
     setCheckins([]);
     setBonusRecords([]);
@@ -171,60 +170,44 @@ export function AppProvider({ children }) {
       : '管理資料讀取失敗，請檢查連線或每日配額。');
   }, [clearAdminHistory, setAdminHistoryError]);
 
-  const refreshAdminCheckins = useCallback(() => {
+  // Explicit, server-only read of BOTH collections for the selected date range.
+  // Generation invalidation prevents results from an old query appearing after logout,
+  // changing filters, or leaving the administrator page.
+  const queryAdminHistory = useCallback(async () => {
     const db = dbRef.current;
     if (!adminCanView() || !db) return;
-    const dates = getWeekDates(selectedDateRef.current);
-    const start = dates[0].dateStr;
-    const end = dates[6].dateStr;
-    if (historyWeekRef.current === start && checkinsUnsubRef.current) return;
-    if (checkinsUnsubRef.current) checkinsUnsubRef.current();
-    historyWeekRef.current = start;
-    setAdminCheckinsReady(false);
-    setCheckins([]);
+    const section = adminSectionRef.current;
+    const week = getWeekDates(selectedDateRef.current);
+    const start = section === 'view' ? viewStartDateRef.current : week[0].dateStr;
+    const end = section === 'view' ? viewEndDateRef.current : week[6].dateStr;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(start) || !/^\d{4}-\d{2}-\d{2}$/.test(end) || start > end) {
+      showToast('請選擇有效的日期範圍');
+      return;
+    }
+    clearAdminHistory();
     const generation = historyGenerationRef.current;
-    const ref = query(
-      checkinsCollection(db),
-      where('date', '>=', start),
-      where('date', '<=', end),
-    );
-    checkinsUnsubRef.current = onSnapshot(ref, { includeMetadataChanges: true }, (snap) => {
-      if (!adminCanView() || generation !== historyGenerationRef.current
-        || historyWeekRef.current !== start || snap.metadata.fromCache) return;
-      const next = snap.docs.map((d) => {
+    setAdminCheckinsLoading(true);
+    const rangeQuery = ref => query(ref, where('date', '>=', start), where('date', '<=', end));
+    try {
+      const [checkinSnap, bonusSnap] = await Promise.all([
+        getDocsFromServer(rangeQuery(checkinsCollection(db))),
+        getDocsFromServer(rangeQuery(bonusesCollection(db))),
+      ]);
+      if (!adminCanView() || generation !== historyGenerationRef.current) return;
+      setCheckins(checkinSnap.docs.map(d => {
         const data = d.data();
         return { ...data, id: d.id, member: data.member === '曾顯堂' ? '曾顯棠' : data.member };
-      }).sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
-      setCheckins(next);
+      }).sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0)));
+      setBonusRecords(bonusSnap.docs.map(d => ({ ...d.data(), id: d.id })).filter(validBonus));
       setAdminCheckinsReady(true);
-    }, (error) => {
-      if (adminCanView() && generation === historyGenerationRef.current && historyWeekRef.current === start) {
-        historyFailure(error);
-      }
-    });
-  }, [
-    adminCanView, setAdminCheckinsReady, setCheckins, historyFailure,
-    selectedDateRef,
-  ]);
-
-  const startAdminHistory = useCallback(() => {
-    const db = dbRef.current;
-    if (!adminCanView() || !db || adminHistoryErrorRef.current) return;
-    refreshAdminCheckins();
-    if (bonusUnsubRef.current) return;
-    const generation = historyGenerationRef.current;
-    bonusUnsubRef.current = onSnapshot(bonusesCollection(db), { includeMetadataChanges: true }, (snap) => {
-      if (!adminCanView() || generation !== historyGenerationRef.current || snap.metadata.fromCache) return;
-      const next = snap.docs.map(d => ({ ...d.data(), id: d.id })).filter(validBonus);
-      setBonusRecords(next);
       setBonusReady(true);
-    }, (error) => {
+      setAdminCheckinsLoading(false);
+    } catch (error) {
       if (adminCanView() && generation === historyGenerationRef.current) historyFailure(error);
-    });
-  }, [
-    adminCanView, refreshAdminCheckins, historyFailure, adminHistoryErrorRef,
-    setBonusRecords, setBonusReady,
-  ]);
+    }
+  }, [adminCanView, adminSectionRef, selectedDateRef, viewStartDateRef, viewEndDateRef,
+    clearAdminHistory, historyFailure, showToast, setCheckins, setBonusRecords,
+    setAdminCheckinsReady, setBonusReady]);
 
   // ==================== ADMIN AUTH ACTIONS ====================
   const switchTab = useCallback((tabName) => {
@@ -297,6 +280,12 @@ export function AppProvider({ children }) {
     if (adminApprovalUnsubRef.current) adminApprovalUnsubRef.current();
     adminApprovalUnsubRef.current = null;
     setAdminApproved(false);
+    setAdminSection('view');
+    setViewGroupFilterState('');
+    setViewMemberFilterState('');
+    const today = getTodayStr();
+    setViewStartDateState(today);
+    setViewEndDateState(today);
     clearAdminHistory();
     try {
       await signOut(auth);
@@ -304,12 +293,12 @@ export function AppProvider({ children }) {
     } catch (error) {
       showToast('登出未完成，請重新整理後再試。');
     }
-  }, [clearAdminHistory, setAdminApproved, showToast, switchTab]);
+  }, [
+    clearAdminHistory, setAdminApproved, setAdminSection, setViewEndDateState,
+    setViewStartDateState, setViewGroupFilterState, showToast, switchTab,
+  ]);
 
-  const retryAdminHistory = useCallback(() => {
-    if (!adminCanView()) return;
-    clearAdminHistory();
-  }, [adminCanView, clearAdminHistory]);
+  const retryAdminHistory = queryAdminHistory;
 
   // ==================== FIREBASE INITIALIZATION ====================
   useEffect(() => {
@@ -364,26 +353,18 @@ export function AppProvider({ children }) {
       if (rosterUnsub) rosterUnsub();
       if (authUnsub) authUnsub();
       if (adminApprovalUnsubRef.current) adminApprovalUnsubRef.current();
-      if (checkinsUnsubRef.current) checkinsUnsubRef.current();
-      if (bonusUnsubRef.current) bonusUnsubRef.current();
+      historyGenerationRef.current += 1;
     };
   }, [
     observeAdminIdentity, setBonusError, setIsCloudConnected, setRoster,
   ]);
 
-  // Start loading admin data as soon as an approved admin opens the dashboard.
-  useEffect(() => {
-    if (activeTab === 'dashboard' && adminApproved && !adminHistoryError) {
-      startAdminHistory();
-    }
-  }, [activeTab, adminApproved, adminHistoryError, startAdminHistory]);
-
-  // ==================== DATE NAVIGATION ====================
+  // Editing controls never queries Firestore. Old results are cleared immediately.
   const handleDateChange = useCallback((newDate) => {
-    if (!newDate) return;
+    if (!newDate || newDate === selectedDateRef.current) return;
+    clearAdminHistory();
     setSelectedDate(newDate);
-    refreshAdminCheckins();
-  }, [refreshAdminCheckins, setSelectedDate]);
+  }, [clearAdminHistory, selectedDateRef, setSelectedDate]);
 
   const shiftSelectedDate = useCallback((deltaDays) => {
     const [y, m, d] = selectedDateRef.current.split('-').map(Number);
@@ -392,14 +373,53 @@ export function AppProvider({ children }) {
     const ny = dt.getFullYear();
     const nm = String(dt.getMonth() + 1).padStart(2, '0');
     const nd = String(dt.getDate()).padStart(2, '0');
-    setSelectedDate(`${ny}-${nm}-${nd}`);
-    refreshAdminCheckins();
-  }, [refreshAdminCheckins, selectedDateRef, setSelectedDate]);
+    handleDateChange(`${ny}-${nm}-${nd}`);
+  }, [handleDateChange, selectedDateRef]);
 
-  const resetToToday = useCallback(() => {
-    setSelectedDate(getTodayStr());
-    refreshAdminCheckins();
-  }, [refreshAdminCheckins, setSelectedDate]);
+  const resetToToday = useCallback(() => handleDateChange(getTodayStr()), [handleDateChange]);
+
+  const selectAdminSection = useCallback((section) => {
+    const target = section === 'view' ? 'view' : 'checkin';
+    if (adminSectionRef.current === target) return;
+    clearAdminHistory();
+    setAdminSection(target);
+  }, [adminSectionRef, clearAdminHistory, setAdminSection]);
+
+  const setViewGroupFilter = useCallback(value => {
+    clearAdminHistory();
+    setViewGroupFilterState(value);
+    setViewMemberFilterState('');
+  }, [clearAdminHistory]);
+
+  const setViewMemberFilter = useCallback(value => {
+    clearAdminHistory();
+    setViewMemberFilterState(value);
+  }, [clearAdminHistory]);
+
+  const handleViewStartDateChange = useCallback(value => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value || '')) return;
+    clearAdminHistory();
+    setViewStartDateState(value);
+    if (value > viewEndDateRef.current) setViewEndDateState(value);
+  }, [clearAdminHistory, setViewEndDateState, setViewStartDateState, viewEndDateRef]);
+
+  const handleViewEndDateChange = useCallback(value => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value || '')) return;
+    clearAdminHistory();
+    setViewEndDateState(value);
+    if (value < viewStartDateRef.current) setViewStartDateState(value);
+  }, [clearAdminHistory, setViewEndDateState, setViewStartDateState, viewStartDateRef]);
+
+  const setViewRange = useCallback((start, end) => {
+    clearAdminHistory();
+    setViewStartDateState(start);
+    setViewEndDateState(end);
+  }, [clearAdminHistory, setViewEndDateState, setViewStartDateState]);
+
+  const resetViewRangeToToday = useCallback(() => {
+    const today = getTodayStr();
+    setViewRange(today, today);
+  }, [setViewRange]);
 
   // ==================== CHECK-IN ACTIONS ====================
   const canWrite = useCallback(() => {
@@ -522,9 +542,8 @@ export function AppProvider({ children }) {
     try {
       if (!STANDALONE) {
         await deleteDoc(checkinDoc(dbRef.current, target.id));
-      } else {
-        setCheckins(previous => previous.filter(record => record.id !== target.id));
       }
+      if (adminCanView()) setCheckins(previous => previous.filter(record => record.id !== target.id));
       showToast('已刪除該筆打卡紀錄');
     } catch (err) {
       console.error('Delete error:', err);
@@ -828,7 +847,10 @@ export function AppProvider({ children }) {
     bonusError, bonusBusy, isCloudConnected, syncMode, cloudStatusMessage,
     // auth / navigation
     adminUser, adminApproved, adminApprovalState, adminLoginBusy, authAvailable,
-    activeTab, selectedDate, headerDate, todayStr,
+    activeTab, adminSection, selectAdminSection, selectedDate, headerDate, todayStr,
+    adminCheckinsLoading,
+    viewGroupFilter, setViewGroupFilter, viewMemberFilter, setViewMemberFilter, viewStartDate, viewEndDate,
+    handleViewStartDateChange, handleViewEndDateChange, resetViewRangeToToday, setViewRange, queryAdminHistory,
     // check-in form
     sessionCheckins, sessionBonuses, effectiveGroup, effectiveMember, groupMembers,
     hasSessionCheckin, selectedGroup, setSelectedGroup, selectedMember, setSelectedMember,

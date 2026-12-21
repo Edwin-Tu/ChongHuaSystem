@@ -4,6 +4,7 @@ export default function ProgressOverview() {
   const {
     selectedDate, handleDateChange, shiftSelectedDate, resetToToday,
     roster, checkins, copyLineReport, exportCSV,
+    queryAdminHistory, adminCheckinsLoading, adminCheckinsReady, bonusReady, adminHistoryError,
   } = useApp();
 
   const members = roster.map(({ name }) => name);
@@ -18,7 +19,7 @@ export default function ProgressOverview() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h2 className="font-serif text-lg font-bold text-sage-800">每日讀經進度總覽</h2>
-          <p className="text-xs text-ink-600 mt-0.5">切換日期可檢視每日與當週出席紀錄</p>
+          <p className="text-xs text-ink-600 mt-0.5">選擇日期後查詢該日與所在週的紀錄</p>
         </div>
 
         {/* Date Switcher */}
@@ -60,6 +61,18 @@ export default function ProgressOverview() {
         </div>
       </div>
 
+
+        <div className="flex flex-wrap items-center gap-3">
+          <button type="button" onClick={queryAdminHistory} disabled={adminCheckinsLoading}
+            className="px-6 py-3 rounded-xl bg-sage-700 text-white font-bold hover:bg-sage-800 disabled:opacity-50">
+            {adminCheckinsLoading ? '查詢中…' : adminCheckinsReady ? '重新查詢' : '查詢'}
+          </button>
+          <span className="text-sm text-ink-600" role="status">
+            {adminHistoryError || (adminCheckinsLoading ? '正在讀取所選日期資料…' : adminCheckinsReady && bonusReady ? '查詢完成；重新查詢可取得最新資料。' : '選擇日期後按查詢，不會自動讀取歷史紀錄。')}
+          </span>
+        </div>
+
+      {adminCheckinsReady && bonusReady && !adminHistoryError && (<>
       {/* Progress Bar */}
       <div className="bg-parchment rounded-2xl p-4 border border-stone-200/60 space-y-2.5">
         <div className="flex items-center justify-between text-sm">
@@ -98,6 +111,7 @@ export default function ProgressOverview() {
       <p className="text-xs text-ink-400 text-center sm:text-left">
         ✨ 每天由班長或值日生點一次「一鍵複製今日打卡總表」貼回 LINE 群組，全班零洗版又能一眼看清進度！
       </p>
+      </>)}
     </div>
   );
 }
