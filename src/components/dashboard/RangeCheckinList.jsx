@@ -28,18 +28,18 @@ export default function RangeCheckinList({ records }) {
           {sortedRecords.map(item => (
             <div
               key={item.id}
-              className="bg-white rounded-2xl p-4 zen-shadow border border-stone-200/60 flex items-start justify-between gap-3"
+              className="bg-white rounded-2xl p-4 zen-shadow border border-stone-200/60 flex items-start justify-between gap-2 sm:gap-3"
             >
               <div className="space-y-1.5 min-w-0 flex-1">
                 <div className="flex items-center gap-2 flex-wrap">
                   <span className="px-2 py-0.5 rounded-lg bg-sage-50 text-sage-800 border border-sage-200/70 text-xs font-semibold whitespace-nowrap">
                     {formatDisplayDate(item.date)}
                   </span>
-                  <span className="font-bold text-ink-900 text-base">{item.member}</span>
+                  <span className="font-bold text-ink-900 text-base break-words">{item.member}</span>
                   <span className="px-2 py-0.5 rounded-lg bg-parchment text-ink-600 border border-stone-200 text-xs font-medium">
                     {memberGroupMap.get(item.member) || '—'}
                   </span>
-                  <span className="px-2.5 py-0.5 rounded-lg bg-sage-50 text-sage-800 border border-sage-200/70 text-xs font-semibold">
+                  <span className="px-2.5 py-0.5 rounded-lg bg-sage-50 text-sage-800 border border-sage-200/70 text-xs font-semibold max-w-full break-words">
                     {item.scripture}
                   </span>
                   <span className="text-xs text-ink-400 tabular-nums">{item.time || ''}</span>
@@ -55,7 +55,7 @@ export default function RangeCheckinList({ records }) {
                 data-checkin-id={item.id}
                 title="刪除誤打紀錄"
                 onClick={() => openDeleteModal(item.id, item.member)}
-                className="p-2 rounded-xl text-ink-400 hover:text-red-600 hover:bg-red-50 transition shrink-0"
+                className="p-2.5 sm:p-2 rounded-xl text-ink-400 hover:text-red-600 hover:bg-red-50 transition shrink-0"
               >
                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />

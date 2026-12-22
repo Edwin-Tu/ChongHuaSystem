@@ -19,6 +19,7 @@ import {
 } from '../services/firebase.js';
 
 import { readAdminDatabase } from '../services/adminDatabase.js';
+import { readRangeHistory } from '../utils/historyRead.js';
 
 const STANDALONE = location.protocol === 'file:';
 const AppContext = createContext(null);
@@ -149,13 +150,17 @@ export function AppProvider({ children }) {
     [adminApprovedRef, activeTabRef],
   );
 
-  const clearAdminHistory = useCallback(() => {
+  const clearAdminHistory = useCallback((mode = 'all') => {
     historyGenerationRef.current += 1;
-    setAdminCheckinsReady(false);
     setAdminCheckinsLoading(false);
-    setBonusReady(false);
-    setCheckins([]);
-    setBonusRecords([]);
+    if (mode !== 'scores') {
+      setAdminCheckinsReady(false);
+      setCheckins([]);
+    }
+    if (mode !== 'checkins' && mode !== 'reflections') {
+      setBonusReady(false);
+      setBonusRecords([]);
+    }
     setAdminHistoryError('');
     setDeleteTarget(null);
   }, [
@@ -163,17 +168,17 @@ export function AppProvider({ children }) {
     setAdminHistoryError, setDeleteTarget,
   ]);
 
-  const historyFailure = useCallback((error) => {
-    clearAdminHistory();
+  const historyFailure = useCallback((error, mode = 'all') => {
+    clearAdminHistory(mode);
     setAdminHistoryError(error.code === 'permission-denied'
       ? '目前無法查詢，請確認 Firestore 公開查詢規則已更新。'
       : '資料讀取失敗，請檢查連線或每日配額。');
   }, [clearAdminHistory, setAdminHistoryError]);
 
-  // Explicit, server-only read of BOTH collections for the selected date range.
+  // Explicit, server-only read of the collections required by the selected view.
   // Generation invalidation prevents results from an old query appearing after logout,
   // changing filters, or leaving the administrator page.
-  const queryAdminHistory = useCallback(async () => {
+  const queryAdminHistory = useCallback(async (mode = 'all') => {
     const db = dbRef.current;
     if (activeTabRef.current !== 'dashboard') return;
     if (!db) { showToast('資料庫尚未連線，請稍後再試。'); return; }
@@ -184,33 +189,33 @@ export function AppProvider({ children }) {
       showToast('每次搜尋最多31天（含起訖日期），請縮短範圍。');
       return;
     }
-    clearAdminHistory();
+    clearAdminHistory(mode);
     const generation = historyGenerationRef.current;
     const stillCurrent = () => activeTabRef.current === 'dashboard' && generation === historyGenerationRef.current;
     setAdminCheckinsLoading(true);
     const rangeQuery = ref => query(ref, where('date', '>=', start), where('date', '<=', end), limit(PUBLIC_QUERY_LIMIT));
     try {
-      const [checkinSnap, bonusSnap] = await Promise.all([
-        getDocsFromServer(rangeQuery(checkinsCollection(db))),
-        getDocsFromServer(rangeQuery(bonusesCollection(db))),
-      ]);
+      const [checkinSnap, bonusSnap] = await readRangeHistory(mode,
+        () => getDocsFromServer(rangeQuery(checkinsCollection(db))),
+        () => getDocsFromServer(rangeQuery(bonusesCollection(db))),
+      );
       if (!stillCurrent()) return;
       // At the limit the result may be truncated. Never present partial totals as complete.
-      if (checkinSnap.size >= PUBLIC_QUERY_LIMIT || bonusSnap.size >= PUBLIC_QUERY_LIMIT) {
-        clearAdminHistory();
+      if ((checkinSnap && checkinSnap.size >= PUBLIC_QUERY_LIMIT) || (bonusSnap && bonusSnap.size >= PUBLIC_QUERY_LIMIT)) {
+        clearAdminHistory(mode);
         setAdminHistoryError('資料量達單次查詢上限，請縮短日期範圍後重新搜尋。');
         return;
       }
-      setCheckins(checkinSnap.docs.map(d => {
+      if (checkinSnap) setCheckins(checkinSnap.docs.map(d => {
         const data = d.data();
         return { ...data, id: d.id, member: data.member === '曾顯堂' ? '曾顯棠' : data.member };
       }).sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0)));
-      setBonusRecords(bonusSnap.docs.map(d => ({ ...d.data(), id: d.id })).filter(validBonus));
-      setAdminCheckinsReady(true);
-      setBonusReady(true);
+      if (bonusSnap) setBonusRecords(bonusSnap.docs.map(d => ({ ...d.data(), id: d.id })).filter(validBonus));
+      if (checkinSnap) setAdminCheckinsReady(true);
+      if (bonusSnap) setBonusReady(true);
       setAdminCheckinsLoading(false);
     } catch (error) {
-      if (stillCurrent()) historyFailure(error);
+      if (stillCurrent()) historyFailure(error, mode);
     }
   }, [activeTabRef, viewStartDateRef, viewEndDateRef, clearAdminHistory, historyFailure,
     showToast, setCheckins, setBonusRecords, setAdminCheckinsReady, setBonusReady, setAdminHistoryError]);
@@ -768,8 +773,8 @@ export function AppProvider({ children }) {
     finished: '重新開始',
   }[timerStatus];
   const timerToggleClass = timerStatus === 'running'
-    ? 'px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 active:scale-95 text-white text-xs font-semibold transition shadow-sm'
-    : 'px-4 py-2 rounded-xl bg-sage-700 hover:bg-sage-800 active:scale-95 text-white text-xs font-semibold transition shadow-sm';
+    ? 'px-4 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 active:scale-95 text-white text-sm font-semibold transition shadow-sm whitespace-nowrap'
+    : 'px-4 py-2.5 rounded-xl bg-sage-700 hover:bg-sage-800 active:scale-95 text-white text-sm font-semibold transition shadow-sm whitespace-nowrap';
 
   // Keep the selected group/member consistent when the roster updates.
   useEffect(() => {

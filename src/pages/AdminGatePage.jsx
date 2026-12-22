@@ -43,7 +43,7 @@ export default function AdminGatePage() {
   return (
     <section
       id="view-admin-gate"
-      className="max-w-lg mx-auto bg-white rounded-3xl p-6 zen-shadow border border-stone-200 space-y-4"
+      className="responsive-card max-w-lg mx-auto bg-white rounded-3xl p-6 zen-shadow border border-stone-200 space-y-4"
       aria-labelledby="admin-gate-title"
     >
       <h2 id="admin-gate-title" className="font-serif text-xl font-bold text-sage-800">{title}</h2>

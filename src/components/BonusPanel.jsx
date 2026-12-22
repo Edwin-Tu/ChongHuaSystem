@@ -24,7 +24,7 @@ export default function BonusPanel() {
             value={bonusDate}
             max={todayStr}
             onChange={event => handleBonusDateChange(event.target.value)}
-            className="rounded-xl border border-stone-200 bg-parchment p-2"
+            className="min-h-[2.5rem] rounded-xl border border-stone-200 bg-parchment p-2"
           />
         </div>
         <p id="bonus-status" className="text-sm text-ink-600" role="status">{bonusStatus}</p>

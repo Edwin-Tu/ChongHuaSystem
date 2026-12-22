@@ -4,8 +4,10 @@ export default function RangeMemberStats({ rows, bonusReady }) {
   return (
     <div className="weekly-card responsive-card bg-white rounded-3xl p-6 zen-shadow border border-stone-200/60 space-y-4">
       <div>
-        <h3 className="font-serif text-base font-bold text-sage-800">個人查詢統計</h3>
-        <p className="text-xs text-ink-600 mt-0.5">查詢期間內各班的打卡天數與加分合計</p>
+        <h3 className="font-serif text-base font-bold text-sage-800">查詢統計表</h3>
+        <p className="text-xs text-ink-600 mt-0.5">
+          查詢期間內各班員的打卡天數、打卡日期與加分合計<span className="sm:hidden">（可左右滑動）</span>
+        </p>
       </div>
 
       <div className="weekly-scroll overflow-x-auto" tabIndex="0" role="region" aria-label="個人查詢統計表，可橫向捲動">

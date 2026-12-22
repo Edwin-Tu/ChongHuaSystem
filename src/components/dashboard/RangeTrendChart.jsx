@@ -32,10 +32,10 @@ export default function RangeTrendChart({ records, bonuses, start, end }) {
       <p className="text-xs text-ink-600">{monthly ? '逐月統計（無紀錄月份省略）' : '逐日統計'}；兩項數值採各自的比例尺。</p>
       {!rows.length ? <p className="text-sm text-ink-600">所選範圍沒有紀錄。</p> : (
         <div className="overflow-y-auto max-h-[28rem]" tabIndex={0} role="region" aria-label="打卡及加分趨勢圖">
-          <div className="grid grid-cols-[5.5rem_1fr_1fr] gap-3 text-xs font-semibold text-ink-600 sticky top-0 bg-white py-2">
-            <span>{monthly ? '月份' : '日期'}</span><span>打卡筆數（筆）</span><span>加分（分）</span>
+          <div className="grid grid-cols-[5rem_minmax(0,1fr)_minmax(0,1fr)] gap-2 sm:gap-3 text-xs font-semibold text-ink-600 sticky top-0 bg-white py-2">
+            <span>{monthly ? '月份' : '日期'}</span><span className="min-w-0">打卡筆數（筆）</span><span className="min-w-0">加分（分）</span>
           </div>
-          {rows.map(row => <div key={row.date} className="grid grid-cols-[5.5rem_1fr_1fr] gap-3 items-center py-2 border-t border-stone-100">
+          {rows.map(row => <div key={row.date} className="grid grid-cols-[5rem_minmax(0,1fr)_minmax(0,1fr)] gap-2 sm:gap-3 items-center py-2 border-t border-stone-100">
             <span className="text-xs tabular-nums text-ink-600">{row.date}</span>
             {bar(row.count, maxCount, 'bg-sage-600')}
             {bar(row.points, maxPoints, 'bg-amber-500')}

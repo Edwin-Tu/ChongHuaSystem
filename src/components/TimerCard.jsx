@@ -23,7 +23,7 @@ export default function TimerCard() {
           </div>
         </div>
 
-        <div className="timer-controls flex items-center justify-between gap-3 bg-parchment px-4 py-2.5 rounded-2xl border border-stone-200/60">
+        <div className="timer-controls flex items-center justify-between gap-3 bg-parchment px-3 sm:px-4 py-2.5 rounded-2xl border border-stone-200/60">
           <span id="timer-display" className="font-serif text-2xl font-bold text-sage-800 tabular-nums tracking-wider">
             {timerDisplay}
           </span>
@@ -40,7 +40,8 @@ export default function TimerCard() {
               type="button"
               onClick={resetTimer}
               title="重設計時器"
-              className="p-2 rounded-xl text-ink-600 hover:bg-stone-200/70 active:scale-95 transition"
+              aria-label="重設計時器"
+              className="p-2.5 sm:p-2 rounded-xl text-ink-600 hover:bg-stone-200/70 active:scale-95 transition"
             >
               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />

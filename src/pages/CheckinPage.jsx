@@ -111,7 +111,7 @@ export default function CheckinPage({ hidden = false }) {
                   key={name}
                   type="button"
                   onClick={() => handleSelectScripture(name)}
-                  className="px-3 py-1.5 rounded-xl bg-sage-50 hover:bg-sage-100 active:scale-95 text-sage-800 border border-sage-200/70 text-xs sm:text-sm font-medium transition"
+                  className="px-3 py-2 sm:py-1.5 rounded-xl bg-sage-50 hover:bg-sage-100 active:scale-95 text-sage-800 border border-sage-200/70 text-xs sm:text-sm font-medium transition"
                 >
                   {name}
                 </button>
@@ -135,7 +135,7 @@ export default function CheckinPage({ hidden = false }) {
             value={reflectionInput}
             onChange={event => setReflectionInput(event.target.value)}
             placeholder="寫下一句最有感的經文，或今日生活體悟（精簡一句話即可）..."
-            className="w-full px-4 py-3 rounded-2xl bg-parchment border border-stone-200 text-ink-900 text-sm sm:text-base focus:outline-none focus:ring-2 focus:ring-sage-600 focus:bg-white transition resize-none"
+            className="w-full px-4 py-3 rounded-2xl bg-parchment border border-stone-200 text-ink-900 text-base focus:outline-none focus:ring-2 focus:ring-sage-600 focus:bg-white transition resize-none"
           />
         </div>
 
