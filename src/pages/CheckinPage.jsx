@@ -40,10 +40,6 @@ export default function CheckinPage({ hidden = false }) {
   return (
     <section id="view-checkin" className={`page-grid checkin-grid${hidden ? ' hidden' : ''}`}>
       {/* Administrator access notice (react-admin-notice-v1) */}
-      <aside className="col-span-full rounded-xl border border-sage-200 bg-sage-50 px-3 py-2 text-xs sm:text-sm leading-relaxed text-sage-800">
-        因應系統需求調整，敬請需要檢視歷史紀錄的前賢、點傳師，使用
-        <button type="button" onClick={() => switchTab('dashboard')} className="font-semibold underline underline-offset-2">管理員登入</button>。
-      </aside>
 
       {/* 5-Minute Mindfulness Timer Card */}
       <TimerCard />
@@ -90,7 +86,7 @@ export default function CheckinPage({ hidden = false }) {
             id="member-status-hint"
             className={`text-xs text-sage-700 font-medium${hasSessionCheckin ? '' : ' hidden'}`}
           >
-            ✓ 本次操作已完成今日打卡
+            ✓ 打卡成功！本次操作已完成今日打卡
           </span>
         </div>
 

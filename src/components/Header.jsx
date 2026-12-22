@@ -8,7 +8,7 @@ export default function Header() {
     connecting: '雲端連線中…',
     error: '雲端無法讀取',
   };
-  const adminLabel = adminApproved ? '管理員檢視' : adminUser ? '等待驗證' : '管理員登入';
+  const adminLabel = adminApproved ? '管理員' : adminUser ? '等待驗證' : '管理員登入';
 
   return (
     <header className="bg-white/95 backdrop-blur-md border-b border-stone-200/80 sticky top-0 z-30">
@@ -40,7 +40,7 @@ export default function Header() {
         {/* Manual administrator approval (admin-access-v1) */}
         <button
           id="admin-header-btn"
-          onClick={() => switchTab('dashboard')}
+          onClick={() => switchTab('admin')}
           className="text-xs sm:text-sm px-3 py-2 rounded-xl bg-sage-50 text-sage-800 font-semibold border border-sage-200 shrink-0"
         >
           {adminLabel}
@@ -54,9 +54,14 @@ export default function Header() {
             id="tab-btn-checkin"
             onClick={() => switchTab('checkin')}
             aria-current={activeTab === 'checkin' ? 'page' : undefined}
-            className="flex-1 py-3 text-sm sm:text-base font-semibold border-b-2 border-sage-700 text-sage-800 transition flex items-center justify-center gap-2"
+            className={`flex-1 py-3 text-sm sm:text-base font-semibold border-b-2 transition ${activeTab === 'checkin' ? 'border-sage-700 text-sage-800' : 'border-transparent text-ink-600'}`}
           >
             <span>✍️ 每日讀經打卡</span>
+          </button>
+          <button id="tab-btn-dashboard" type="button" onClick={() => switchTab('dashboard')}
+            aria-current={activeTab === 'dashboard' ? 'page' : undefined}
+            className={`flex-1 py-3 text-sm sm:text-base font-semibold border-b-2 transition ${activeTab === 'dashboard' ? 'border-sage-700 text-sage-800' : 'border-transparent text-ink-600'}`}>
+            📊 紀錄檢視
           </button>
           <span id="badge-count" className="hidden" aria-hidden="true" />
         </nav>

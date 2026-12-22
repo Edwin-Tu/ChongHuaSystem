@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  collection, deleteDoc, doc, getDocsFromServer, onSnapshot, query, runTransaction, setDoc, where,
+  collection, deleteDoc, doc, getDocsFromServer, limit, onSnapshot, query, runTransaction, setDoc, where,
 } from 'firebase/firestore';
 import {
   GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signOut,
@@ -8,16 +8,17 @@ import {
 import * as Tone from 'tone';
 import { BONUS_TASKS, DEFAULT_ROSTER, GROUPS, SCRIPTURES } from '../constants.js';
 import {
-  formatDisplayDate, getCurrentTimeStr, getTodayStr, getWeekDates,
+  formatDisplayDate, getCurrentTimeStr, getTodayStr, getWeekDates, rangeDayCount, PUBLIC_MAX_DAYS, PUBLIC_QUERY_LIMIT,
 } from '../utils/date.js';
 import {
   bonusDailyId, bonusSum, bonusTask, validBonus,
 } from '../utils/bonus.js';
-import { isGroupedRoster } from '../utils/roster.js';
 import { buildLineReport, buildWeeklyCsvRows, rowsToCsv } from '../utils/reports.js';
 import {
-  BONUS_COLLECTION, CHECKINS_COLLECTION, MEMBERS_DOC, initFirebaseServices,
+  BONUS_COLLECTION, CHECKINS_COLLECTION, initFirebaseServices,
 } from '../services/firebase.js';
+
+import { readAdminDatabase } from '../services/adminDatabase.js';
 
 const STANDALONE = location.protocol === 'file:';
 const AppContext = createContext(null);
@@ -39,24 +40,25 @@ function currentGoogleGmail(user) {
 }
 
 const checkinsCollection = db => collection(db, ...CHECKINS_COLLECTION);
-const bonusesCollection = db => collection(db, ...BONUS_COLLECTION);
-const membersDoc = db => doc(db, ...MEMBERS_DOC);
 const checkinDoc = (db, id) => doc(db, ...CHECKINS_COLLECTION, id);
+const bonusesCollection = db => collection(db, ...BONUS_COLLECTION);
 const bonusDoc = (db, id) => doc(db, ...BONUS_COLLECTION, id);
 
 export function AppProvider({ children }) {
   // ==================== DATA STATE ====================
-  const [roster, setRoster, rosterRef] = useStateWithRef([...DEFAULT_ROSTER]);
+  // The class roster is bundled with the frontend; no Firestore read/write is needed.
+  const [roster, , rosterRef] = useStateWithRef([...DEFAULT_ROSTER]);
   const [checkins, setCheckins, checkinsRef] = useStateWithRef([]);
+  // Cloud history and current-session submissions are distinct; old local records stay untouched.
   const [bonusRecords, setBonusRecords, bonusRecordsRef] = useStateWithRef([]);
   const [bonusReady, setBonusReady, bonusReadyRef] = useStateWithRef(STANDALONE);
+  const [sessionBonuses, setSessionBonuses, sessionBonusesRef] = useStateWithRef([]);
   const [adminCheckinsReady, setAdminCheckinsReady, adminCheckinsReadyRef] = useStateWithRef(false);
   const [adminHistoryError, setAdminHistoryError, adminHistoryErrorRef] = useStateWithRef('');
-  const [bonusError, setBonusError] = useStateWithRef('');
+  const bonusError = '';
   const [isCloudConnected, setIsCloudConnected, isCloudConnectedRef] = useStateWithRef(false);
   const [syncMode, setSyncMode] = useState(STANDALONE ? 'offline' : 'connecting');
   const [cloudStatusMessage, setCloudStatusMessage] = useState('');
-  const [sessionBonuses, setSessionBonuses, sessionBonusesRef] = useStateWithRef([]);
   const [sessionCheckins, setSessionCheckins, sessionCheckinsRef] = useStateWithRef(() => new Set());
   const [bonusBusy, setBonusBusy, bonusBusyRef] = useStateWithRef(false);
 
@@ -90,12 +92,10 @@ export function AppProvider({ children }) {
   const [submitting, setSubmitting, submittingRef] = useStateWithRef(false);
 
   // ==================== MODAL / UI STATE ====================
-  const [memberModalOpen, setMemberModalOpen] = useState(false);
   const [deleteTarget, setDeleteTarget, deleteTargetRef] = useStateWithRef(null);
-  const [newMemberGroup, setNewMemberGroup, newMemberGroupRef] = useStateWithRef(GROUPS[0]);
-  const [newMemberName, setNewMemberName, newMemberNameRef] = useStateWithRef('');
   const [toastMessage, setToastMessage] = useState('操作成功');
   const [toastVisible, setToastVisible] = useState(false);
+  const [toastKind, setToastKind] = useState('info');
   const toastTimeoutRef = useRef(null);
 
   // ==================== TIMER STATE ====================
@@ -132,18 +132,20 @@ export function AppProvider({ children }) {
       : `${effectiveMember}｜本次操作已登記：${bonusSum(bonusEntries)} 分（非歷史總分）`;
 
   // ==================== TOAST ====================
-  const showToast = useCallback((message) => {
+  const showToast = useCallback((message, kind = 'info') => {
     setToastMessage(message);
+    setToastKind(kind);
     setToastVisible(true);
     clearTimeout(toastTimeoutRef.current);
-    toastTimeoutRef.current = setTimeout(() => setToastVisible(false), 2800);
+    toastTimeoutRef.current = setTimeout(() => setToastVisible(false), kind === 'success' ? 5000 : 2800);
   }, []);
 
   useEffect(() => () => clearTimeout(toastTimeoutRef.current), []);
 
+
   // ==================== ADMIN HISTORY (Firestore subscriptions) ====================
   const adminCanView = useCallback(
-    () => adminApprovedRef.current && activeTabRef.current === 'dashboard',
+    () => adminApprovedRef.current && ['dashboard', 'admin'].includes(activeTabRef.current),
     [adminApprovedRef, activeTabRef],
   );
 
@@ -154,20 +156,18 @@ export function AppProvider({ children }) {
     setBonusReady(false);
     setCheckins([]);
     setBonusRecords([]);
-    setBonusError('');
     setAdminHistoryError('');
     setDeleteTarget(null);
-    setMemberModalOpen(false);
   }, [
     setAdminCheckinsReady, setBonusReady, setCheckins, setBonusRecords,
-    setBonusError, setAdminHistoryError, setDeleteTarget,
+    setAdminHistoryError, setDeleteTarget,
   ]);
 
   const historyFailure = useCallback((error) => {
     clearAdminHistory();
     setAdminHistoryError(error.code === 'permission-denied'
-      ? '權限不足或規則尚未更新，請確認管理員核准狀態與 Firestore 規則。'
-      : '管理資料讀取失敗，請檢查連線或每日配額。');
+      ? '目前無法查詢，請確認 Firestore 公開查詢規則已更新。'
+      : '資料讀取失敗，請檢查連線或每日配額。');
   }, [clearAdminHistory, setAdminHistoryError]);
 
   // Explicit, server-only read of BOTH collections for the selected date range.
@@ -175,25 +175,32 @@ export function AppProvider({ children }) {
   // changing filters, or leaving the administrator page.
   const queryAdminHistory = useCallback(async () => {
     const db = dbRef.current;
-    if (!adminCanView() || !db) return;
-    const section = adminSectionRef.current;
-    const week = getWeekDates(selectedDateRef.current);
-    const start = section === 'view' ? viewStartDateRef.current : week[0].dateStr;
-    const end = section === 'view' ? viewEndDateRef.current : week[6].dateStr;
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(start) || !/^\d{4}-\d{2}-\d{2}$/.test(end) || start > end) {
-      showToast('請選擇有效的日期範圍');
+    if (activeTabRef.current !== 'dashboard') return;
+    if (!db) { showToast('資料庫尚未連線，請稍後再試。'); return; }
+    const start = viewStartDateRef.current;
+    const end = viewEndDateRef.current;
+    const days = rangeDayCount(start, end);
+    if (!days || days > PUBLIC_MAX_DAYS) {
+      showToast('每次搜尋最多31天（含起訖日期），請縮短範圍。');
       return;
     }
     clearAdminHistory();
     const generation = historyGenerationRef.current;
+    const stillCurrent = () => activeTabRef.current === 'dashboard' && generation === historyGenerationRef.current;
     setAdminCheckinsLoading(true);
-    const rangeQuery = ref => query(ref, where('date', '>=', start), where('date', '<=', end));
+    const rangeQuery = ref => query(ref, where('date', '>=', start), where('date', '<=', end), limit(PUBLIC_QUERY_LIMIT));
     try {
       const [checkinSnap, bonusSnap] = await Promise.all([
         getDocsFromServer(rangeQuery(checkinsCollection(db))),
         getDocsFromServer(rangeQuery(bonusesCollection(db))),
       ]);
-      if (!adminCanView() || generation !== historyGenerationRef.current) return;
+      if (!stillCurrent()) return;
+      // At the limit the result may be truncated. Never present partial totals as complete.
+      if (checkinSnap.size >= PUBLIC_QUERY_LIMIT || bonusSnap.size >= PUBLIC_QUERY_LIMIT) {
+        clearAdminHistory();
+        setAdminHistoryError('資料量達單次查詢上限，請縮短日期範圍後重新搜尋。');
+        return;
+      }
       setCheckins(checkinSnap.docs.map(d => {
         const data = d.data();
         return { ...data, id: d.id, member: data.member === '曾顯堂' ? '曾顯棠' : data.member };
@@ -203,16 +210,26 @@ export function AppProvider({ children }) {
       setBonusReady(true);
       setAdminCheckinsLoading(false);
     } catch (error) {
-      if (adminCanView() && generation === historyGenerationRef.current) historyFailure(error);
+      if (stillCurrent()) historyFailure(error);
     }
-  }, [adminCanView, adminSectionRef, selectedDateRef, viewStartDateRef, viewEndDateRef,
-    clearAdminHistory, historyFailure, showToast, setCheckins, setBonusRecords,
-    setAdminCheckinsReady, setBonusReady]);
+  }, [activeTabRef, viewStartDateRef, viewEndDateRef, clearAdminHistory, historyFailure,
+    showToast, setCheckins, setBonusRecords, setAdminCheckinsReady, setBonusReady, setAdminHistoryError]);
+
+  const queryAdminDatabase = useCallback(async (key, filters, mode, cursor) => {
+    if (!adminApprovedRef.current || activeTabRef.current !== 'admin') throw new Error('需要已驗證的管理員身分');
+    const generation = authGenerationRef.current;
+    const uid = adminUserRef.current?.uid;
+    const result = await readAdminDatabase({
+      db: dbRef.current, uid, roster: rosterRef.current,
+    }, key, filters, mode, cursor);
+    if (generation !== authGenerationRef.current || !adminApprovedRef.current || activeTabRef.current !== 'admin' || uid !== adminUserRef.current?.uid) throw new Error('管理員身分或頁面已變更');
+    return result;
+  }, [adminApprovedRef, activeTabRef, adminUserRef, rosterRef]);
 
   // ==================== ADMIN AUTH ACTIONS ====================
   const switchTab = useCallback((tabName) => {
-    const target = tabName === 'checkin' ? 'checkin' : 'dashboard';
-    if (target === 'checkin' && activeTabRef.current !== 'checkin') clearAdminHistory();
+    const target = ['checkin', 'dashboard', 'admin'].includes(tabName) ? tabName : 'checkin';
+    if (target !== activeTabRef.current) clearAdminHistory();
     setActiveTab(target);
   }, [activeTabRef, clearAdminHistory, setActiveTab]);
 
@@ -303,7 +320,6 @@ export function AppProvider({ children }) {
   // ==================== FIREBASE INITIALIZATION ====================
   useEffect(() => {
     let cancelled = false;
-    let rosterUnsub = null;
     let authUnsub = null;
 
     if (STANDALONE) {
@@ -317,20 +333,9 @@ export function AppProvider({ children }) {
         if (cancelled) return;
         dbRef.current = db;
         authRef.current = auth;
-
-        rosterUnsub = onSnapshot(membersDoc(db), { includeMetadataChanges: true }, (snap) => {
-          if (cancelled || snap.metadata.fromCache) return;
-          const saved = snap.exists() ? snap.data().list : null;
-          setRoster(isGroupedRoster(saved) ? saved : [...DEFAULT_ROSTER]);
-          setIsCloudConnected(true);
-          setSyncMode('online');
-          setCloudStatusMessage('');
-        }, () => {
-          if (cancelled) return;
-          setIsCloudConnected(false);
-          setSyncMode('error');
-          setCloudStatusMessage('無法讀取班員名單，請確認連線及資料庫配額。');
-        });
+        setIsCloudConnected(true);
+        setSyncMode('online');
+        setCloudStatusMessage('');
 
         if (auth) {
           setAuthAvailable(true);
@@ -341,7 +346,6 @@ export function AppProvider({ children }) {
       } catch (error) {
         if (cancelled) return;
         console.error('Firebase init error:', error);
-        setBonusError('無法連接加分資料，請確認 Firebase Hosting 設定。');
         setSyncMode('error');
         setCloudStatusMessage('無法載入 Firebase 設定，請確認網址與 Hosting 專案。');
       }
@@ -350,13 +354,12 @@ export function AppProvider({ children }) {
 
     return () => {
       cancelled = true;
-      if (rosterUnsub) rosterUnsub();
       if (authUnsub) authUnsub();
       if (adminApprovalUnsubRef.current) adminApprovalUnsubRef.current();
       historyGenerationRef.current += 1;
     };
   }, [
-    observeAdminIdentity, setBonusError, setIsCloudConnected, setRoster,
+    observeAdminIdentity, setIsCloudConnected,
   ]);
 
   // Editing controls never queries Firestore. Old results are cleared immediately.
@@ -492,7 +495,7 @@ export function AppProvider({ children }) {
       });
       setReflectionInput('');
       setSelectedDate(getTodayStr());
-      showToast(`🙏 感恩 ${name}！今日讀經已打卡完成`);
+      showToast(`${STANDALONE ? '練習打卡成功（未上傳）' : '打卡成功'}！感恩 ${name}，今日讀經已完成。`, 'success');
       switchTab('checkin');
     } catch (err) {
       console.error('Submit checkin error:', err);
@@ -653,7 +656,7 @@ export function AppProvider({ children }) {
         }
       }
       setSessionBonuses(previous => [...previous.filter(record => record.id !== id), { ...data, id }]);
-      showToast(`${task.label}登記完成 +${task.points} 分`);
+      showToast(`${STANDALONE ? '練習加分成功（未上傳）' : '加分成功'}！${task.label} +${task.points} 分`, 'success');
     } catch (error) {
       showToast(error.message === 'already-recorded'
         ? '這項任務已登記'
@@ -692,71 +695,6 @@ export function AppProvider({ children }) {
     adminCanView, bonusBusyRef, bonusReadyRef, bonusRecordsRef, setBonusBusy,
     setBonusRecords, setSessionBonuses, showToast,
   ]);
-
-  // ==================== MEMBER MANAGEMENT ====================
-  const openMemberModal = useCallback(() => {
-    if (!adminCanView()) return;
-    setMemberModalOpen(true);
-  }, [adminCanView]);
-
-  const closeMemberModal = useCallback(() => {
-    setMemberModalOpen(false);
-  }, []);
-
-  const saveMembersList = useCallback(async (newList) => {
-    if (!adminCanView() || !canWrite()) return false;
-    if (STANDALONE) {
-      setRoster(newList);
-      return true;
-    }
-    try {
-      await setDoc(membersDoc(dbRef.current), { list: newList, updatedAt: Date.now() });
-      return true;
-    } catch (error) {
-      console.error('Save members list error:', error.code);
-      showToast(error.code === 'permission-denied'
-        ? '無法寫入班員名單，請確認資料符合 Firestore 規則。'
-        : '無法儲存班員名單，請稍後再試。');
-      return false;
-    }
-  }, [adminCanView, canWrite, setRoster, showToast]);
-
-  const addNewMember = useCallback(async () => {
-    const name = newMemberNameRef.current.trim();
-    if (!name) return;
-    const group = newMemberGroupRef.current;
-    if (!GROUPS.includes(group)) return;
-    const currentRoster = rosterRef.current;
-    if (currentRoster.length >= 100) {
-      showToast('班員名單最多 100 人');
-      return;
-    }
-    if (currentRoster.some(member => member.name === name)) {
-      showToast('這位班員已經在名單中囉！');
-      return;
-    }
-    if (!(await saveMembersList([...currentRoster, { group, name }]))) return;
-    setNewMemberName('');
-    showToast(`已新增班員「${name}」`);
-  }, [
-    newMemberGroupRef, newMemberNameRef, rosterRef, saveMembersList,
-    setNewMemberName, showToast,
-  ]);
-
-  const removeMember = useCallback(async (name) => {
-    const currentRoster = rosterRef.current;
-    if (currentRoster.length <= 1) {
-      showToast('名單至少需保留一位班員');
-      return;
-    }
-    if (!(await saveMembersList(currentRoster.filter(member => member.name !== name)))) return;
-    showToast(`已移除「${name}」`);
-  }, [rosterRef, saveMembersList, showToast]);
-
-  const resetDefaultMembers = useCallback(async () => {
-    if (!(await saveMembersList([...DEFAULT_ROSTER]))) return;
-    showToast(`已恢復崇華班 ${DEFAULT_ROSTER.length} 人預設名單`);
-  }, [saveMembersList, showToast]);
 
   // ==================== 5-MINUTE MINDFULNESS TIMER ====================
   const playGentleChime = useCallback(() => {
@@ -852,14 +790,13 @@ export function AppProvider({ children }) {
     viewGroupFilter, setViewGroupFilter, viewMemberFilter, setViewMemberFilter, viewStartDate, viewEndDate,
     handleViewStartDateChange, handleViewEndDateChange, resetViewRangeToToday, setViewRange, queryAdminHistory,
     // check-in form
-    sessionCheckins, sessionBonuses, effectiveGroup, effectiveMember, groupMembers,
+    sessionCheckins, effectiveGroup, effectiveMember, groupMembers,
     hasSessionCheckin, selectedGroup, setSelectedGroup, selectedMember, setSelectedMember,
     scriptureInput, setScriptureInput, reflectionInput, setReflectionInput,
     bonusDate, handleBonusDateChange, bonusEntries, bonusStatus,
     publicBonusReady, submitting,
     // modals / ui
-    memberModalOpen, deleteTarget, newMemberGroup, setNewMemberGroup,
-    newMemberName, setNewMemberName, toastMessage, toastVisible,
+    deleteTarget, toastMessage, toastVisible, toastKind,
     // timer
     timerSeconds, timerStatus, timerDisplay, timerHint, timerToggleLabel,
     timerToggleClass,
@@ -868,8 +805,7 @@ export function AppProvider({ children }) {
     handleDateChange, shiftSelectedDate, resetToToday,
     submitCheckin, quickCheckinFor, addBonus, revokeBonus,
     openDeleteModal, closeDeleteModal, confirmDeleteRecord,
-    copyLineReport, exportCSV,
-    openMemberModal, closeMemberModal, addNewMember, removeMember, resetDefaultMembers,
+    copyLineReport, exportCSV, queryAdminDatabase,
     toggleTimer, resetTimer,
   };
 

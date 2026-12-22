@@ -1,7 +1,7 @@
 import { GROUPS } from '../constants.js';
 
 export function isGroupedRoster(list) {
-  return Array.isArray(list) && list.length > 0 && list.length <= 100
+  return Array.isArray(list) && list.length > 0
     && list.every(member => member && GROUPS.includes(member.group)
       && typeof member.name === 'string' && member.name.trim() && member.name.length <= 100)
     && new Set(list.map(member => member.name)).size === list.length;

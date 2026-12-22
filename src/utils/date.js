@@ -42,3 +42,15 @@ export function getWeekDates(baseDateStr) {
   }
   return week;
 }
+
+// Inclusive calendar-day count, independent of local timezone and daylight saving.
+export const PUBLIC_MAX_DAYS = 31;
+export const PUBLIC_QUERY_LIMIT = 5000;
+export function rangeDayCount(start, end) {
+  if (![start, end].every(value => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value))) return 0;
+  const first = new Date(`${start}T00:00:00Z`);
+  const last = new Date(`${end}T00:00:00Z`);
+  if (!Number.isFinite(first.getTime()) || !Number.isFinite(last.getTime())
+      || first.toISOString().slice(0, 10) !== start || last.toISOString().slice(0, 10) !== end || first > last) return 0;
+  return Math.floor((last - first) / 86400000) + 1;
+}

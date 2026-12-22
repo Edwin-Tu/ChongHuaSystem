@@ -1,0 +1,57 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Public check-in submissions and bounded list queries; approved Google Gmail admins control deletion/updates.
+    function verifiedGoogleGmail() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email is string
+        && request.auth.token.email.matches('[^@]+@gmail[.]com')
+        && request.auth.token.firebase.sign_in_provider == 'google.com';
+    }
+
+    function isApprovedAdmin() {
+      return verifiedGoogleGmail()
+        && exists(/databases/$(database)/documents/adminApprovals/$(request.auth.uid))
+        && get(/databases/$(database)/documents/adminApprovals/$(request.auth.uid)).data.approved == true
+        && get(/databases/$(database)/documents/adminApprovals/$(request.auth.uid)).data.email == request.auth.token.email;
+    }
+
+    // Only a trusted Firebase project operator may create approval documents.
+    // A signed-in candidate can view only their own approval status.
+    match /adminApprovals/{uid} {
+      allow get: if verifiedGoogleGmail() && request.auth.uid == uid;
+      allow list, create, update, delete: if false;
+    }
+
+    function validCheckin(data) {
+      let fields = ['date', 'member', 'scripture', 'reflection', 'time', 'timestamp'];
+      return data.keys().hasAll(fields) && data.keys().hasOnly(fields)
+        && data.date is string && data.date.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')
+        && data.member is string && data.member.size() > 0 && data.member.size() <= 100
+        && data.scripture is string && data.scripture.size() > 0 && data.scripture.size() <= 300
+        && data.reflection is string && data.reflection.size() <= 120
+        && data.time is string && data.time.matches('[0-9]{2}:[0-9]{2}')
+        && data.timestamp is int && data.timestamp > 0;
+    }
+
+    // Public dashboard list queries must have a bounded result count. Firestore rules
+    // cannot inspect arbitrary WHERE date endpoints; the 31-day window is UI-only.
+    // Deny direct public get. Public records are nevertheless accessible via list.
+    function boundedPublicList() {
+      return request.query.limit != null && request.query.limit > 0 && request.query.limit <= 5000
+        && (request.query.offset == null || request.query.offset == 0);
+    }
+
+    // Public list/create; only approved administrators may get/update/delete.
+    match /artifacts/chonghua-class-default/public/data/checkins/{checkinId} {
+      allow get, delete: if isApprovedAdmin();
+      allow list: if boundedPublicList() || isApprovedAdmin();
+      allow create: if validCheckin(request.resource.data)
+        && checkinId.matches(request.resource.data.date + '_.+');
+      allow update: if isApprovedAdmin() && validCheckin(request.resource.data)
+        && checkinId.matches(request.resource.data.date + '_.+');
+    }
+
+  }
+}

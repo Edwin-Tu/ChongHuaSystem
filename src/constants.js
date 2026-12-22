@@ -8,7 +8,11 @@ export const SCRIPTURES = [
   '《師尊師母聖訓》',
 ];
 
-export const GROUPS = [...'一二三四五六七八'].map(number => `第${number}組`);
+export const GROUPS = [
+  ...[...'一二三四五六七八'].map(number => `第${number}組`),
+  '馬來區',
+  '印尼區',
+];
 
 const LOCAL_PREVIEW = import.meta.env.VITE_LOCAL_PREVIEW === '1';
 
@@ -23,6 +27,8 @@ export const DEFAULT_ROSTER = LOCAL_PREVIEW
     ['陳義達', '程俊睿', '洪敬傑', '王宇芸', '江淑如', '陳美玲', '林宥瑩', '許珮珊', '戴嘉惠', '楊若妘', '顏秀珍'],
     ['吳建宏', '齊子良', '楊騏壑', '李晴惠', '廖 琴', '高瑾珮', '王孟慈', '王筱蓉', '曾香庭', '吳 琳', '蕭愫敏'],
     ['萬忠洋', '盛兆龍', '簡雅惠', '葉秋香', '顧妍玲', '張霈珊', '何玉惠', '黃怡碧', '廖姵穎', '劉銘珠', '萬筱甯'],
+    ['劉閎鏮', '許友勝', '許杰勝', '葉漢傑', '陸浚涵', '李瑋琦', '陳美燕', '黃微珊', '馬學琳', '林惠玲', '林子瑩', '黃俞恩'],
+    ['陳阿偉', '葉善德', '葉順良', '李錦美', '賴玲玲', '黃璦絲', '梁木好', '張美珍', '江桂香', '蘇玥錦', '楊達麗', '郭秀娘', '丘艷妮', '慈蘭妮', '蘇莉締', '江俐玉', '胡玥韵'],
   ].flatMap((names, index) => names.map(name => ({ group: GROUPS[index], name })));
 
 export const BONUS_TASKS = Object.freeze([

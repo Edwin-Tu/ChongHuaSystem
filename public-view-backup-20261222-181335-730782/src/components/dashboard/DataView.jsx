@@ -1,0 +1,169 @@
+import { GROUPS } from '../../constants.js';
+import { useApp } from '../../context/AppContext.jsx';
+import { bonusSum } from '../../utils/bonus.js';
+import { formatDisplayDate, getTodayStr, getWeekDates } from '../../utils/date.js';
+import RangeTrendChart from './RangeTrendChart.jsx';
+import RangeAttendanceMatrix from './RangeAttendanceMatrix.jsx';
+import RangeCheckinList from './RangeCheckinList.jsx';
+import RangeBonusList from './RangeBonusList.jsx';
+
+export default function DataView() {
+  const {
+    roster, checkins, bonusRecords, bonusReady, bonusError, adminCheckinsLoading,
+    adminCheckinsReady, adminHistoryError, queryAdminHistory, setViewRange,
+    viewGroupFilter, setViewGroupFilter, viewMemberFilter, setViewMemberFilter, viewStartDate, viewEndDate,
+    handleViewStartDateChange, handleViewEndDateChange, resetViewRangeToToday,
+  } = useApp();
+
+  const hasResults = adminCheckinsReady && bonusReady && !adminHistoryError;
+  const choosePreset = preset => {
+    const today = getTodayStr();
+    if (preset === 'week') {
+      const dates = getWeekDates(today);
+      setViewRange(dates[0].dateStr, today);
+    } else if (preset === 'month') setViewRange(`${today.slice(0, 7)}-01`, today);
+    else resetViewRangeToToday();
+  };
+
+  const validGroup = GROUPS.includes(viewGroupFilter) ? viewGroupFilter : '';
+  const memberOptions = roster.filter(member => !validGroup || member.group === validGroup);
+  const memberMatches = name => !viewMemberFilter || name === viewMemberFilter;
+  const rangeStart = viewStartDate <= viewEndDate ? viewStartDate : viewEndDate;
+  const rangeEnd = viewStartDate <= viewEndDate ? viewEndDate : viewStartDate;
+
+  const memberGroupMap = new Map(roster.map(member => [member.name, member.group]));
+  const groupFor = (name, fallback = '') => memberGroupMap.get(name) || fallback || '';
+  const groupMatches = (name, fallback) => !validGroup || groupFor(name, fallback) === validGroup;
+
+  const rangeCheckins = checkins.filter(record =>
+    record.date >= rangeStart && record.date <= rangeEnd
+    && groupMatches(record.member) && memberMatches(record.member),
+  );
+  const activeRangeBonuses = bonusRecords.filter(record =>
+    record.revoked !== true
+    && record.date >= rangeStart && record.date <= rangeEnd
+    && groupMatches(record.member, record.group) && memberMatches(record.member),
+  );
+
+  const participantCount = new Set(rangeCheckins.map(record => record.member)).size;
+  const totalBonus = bonusSum(activeRangeBonuses);
+
+  return (
+    <div id="view-range-data" className="space-y-5">
+      <div className="overview-card responsive-card bg-white rounded-3xl p-6 zen-shadow border border-stone-200/60 space-y-4">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 className="font-serif text-lg font-bold text-sage-800">資料檢視</h2>
+            <p className="text-xs text-ink-600 mt-0.5">依日期範圍、組別及姓名搜尋打卡與加分紀錄</p>
+          </div>
+          <button
+            type="button"
+            id="view-range-today-btn"
+            onClick={resetViewRangeToToday}
+            className="text-xs px-2.5 py-1.5 rounded-xl bg-sage-100 text-sage-800 font-semibold hover:bg-sage-200 transition"
+          >
+            重設為今日
+          </button>
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          {[["today", "今日"], ["week", "本週至今"], ["month", "本月至今"]].map(([key, label]) => (
+            <button key={key} type="button" onClick={() => choosePreset(key)} className="px-3 py-2 rounded-xl border border-sage-200 bg-sage-50 text-sage-800 text-sm font-medium hover:bg-sage-100">{label}</button>
+          ))}
+        </div>
+        <div className="grid gap-3 grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="space-y-1.5">
+            <label htmlFor="view-group-filter" className="block text-sm font-medium text-ink-600">查詢組別</label>
+            <select
+              id="view-group-filter"
+              value={validGroup}
+              onChange={event => setViewGroupFilter(event.target.value)}
+              className="w-full rounded-xl border border-stone-200 bg-parchment px-3 py-2 text-base"
+            >
+              <option value="">所有組別</option>
+              {GROUPS.map(group => <option key={group} value={group}>{group}</option>)}
+            </select>
+          </div>
+          <div className="space-y-1.5">
+            <label htmlFor="view-member-filter" className="block text-sm font-medium text-ink-600">查詢姓名</label>
+            <select id="view-member-filter" value={viewMemberFilter}
+              onChange={event => setViewMemberFilter(event.target.value)}
+              className="w-full rounded-xl border border-stone-200 bg-parchment px-3 py-2 text-base">
+              <option value="">所有人</option>
+              {viewMemberFilter && !memberOptions.some(member => member.name === viewMemberFilter) && (
+                <option value={viewMemberFilter}>{viewMemberFilter}（歷史班員）</option>
+              )}
+              {memberOptions.map(member => (
+                <option key={member.name} value={member.name}>{validGroup ? member.name : `${member.group}｜${member.name}`}</option>
+              ))}
+            </select>
+          </div>
+          <div className="space-y-1.5">
+            <label htmlFor="view-start-date" className="block text-sm font-medium text-ink-600">起始日期</label>
+            <input
+              id="view-start-date"
+              type="date"
+              value={viewStartDate}
+              onChange={event => handleViewStartDateChange(event.target.value)}
+              className="w-full rounded-xl border border-stone-200 bg-parchment px-3 py-2 text-base"
+            />
+          </div>
+          <div className="space-y-1.5">
+            <label htmlFor="view-end-date" className="block text-sm font-medium text-ink-600">結束日期</label>
+            <input
+              id="view-end-date"
+              type="date"
+              value={viewEndDate}
+              onChange={event => handleViewEndDateChange(event.target.value)}
+              className="w-full rounded-xl border border-stone-200 bg-parchment px-3 py-2 text-base"
+            />
+          </div>
+        </div>
+
+        <p id="view-range-label" className="text-sm text-ink-600">
+          查詢期間：{formatDisplayDate(rangeStart)} ～ {formatDisplayDate(rangeEnd)}｜組別：{validGroup || '所有組別'}｜姓名：{viewMemberFilter || '所有人'}
+        </p>
+
+        <div className="flex flex-wrap items-center gap-3">
+          <button type="button" onClick={queryAdminHistory} disabled={adminCheckinsLoading}
+            className="px-6 py-3 rounded-xl bg-sage-700 text-white font-bold hover:bg-sage-800 disabled:opacity-50">
+            {adminCheckinsLoading ? '搜尋中…' : adminCheckinsReady ? '重新搜尋' : '搜尋'}
+          </button>
+          <span className="text-sm text-ink-600" role="status">
+            {adminHistoryError || (adminCheckinsLoading ? '正在讀取所選日期資料…' : adminCheckinsReady && bonusReady ? '查詢完成；重新查詢可取得最新資料。' : '選擇日期後按查詢，不會自動讀取歷史紀錄。')}
+          </span>
+        </div>
+
+        {hasResults && (
+        <div id="view-range-summary" className="grid gap-2 sm:grid-cols-3">
+          <div className="bg-sage-50 border border-sage-200 rounded-xl p-3">
+            <div className="text-sm text-sage-700">打卡筆數</div>
+            <strong className="text-2xl text-sage-800">{rangeCheckins.length}</strong>
+            <span className="ml-1 text-sm text-sage-700">筆</span>
+          </div>
+          <div className="bg-sage-50 border border-sage-200 rounded-xl p-3">
+            <div className="text-sm text-sage-700">參與人數</div>
+            <strong className="text-2xl text-sage-800">{participantCount}</strong>
+            <span className="ml-1 text-sm text-sage-700">人</span>
+          </div>
+          <div className="bg-sage-50 border border-sage-200 rounded-xl p-3">
+            <div className="text-sm text-sage-700">加分合計</div>
+            <strong className="text-2xl text-sage-800">{bonusReady ? totalBonus : '—'}</strong>
+            <span className="ml-1 text-sm text-sage-700">分</span>
+          </div>
+        </div>)}
+      </div>
+
+      {hasResults && (<>
+        <RangeTrendChart records={rangeCheckins} bonuses={activeRangeBonuses} start={rangeStart} end={rangeEnd} />
+        <RangeAttendanceMatrix key={`${rangeStart}_${rangeEnd}_${validGroup}_${viewMemberFilter}`}
+          roster={roster} records={rangeCheckins} bonuses={activeRangeBonuses}
+          start={rangeStart} end={rangeEnd} group={validGroup} member={viewMemberFilter} />
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start" id="range-records-layout">
+          <div className="min-w-0"><RangeCheckinList records={rangeCheckins} /></div>
+          <div className="min-w-0"><RangeBonusList records={activeRangeBonuses} bonusReady={bonusReady} bonusError={bonusError} /></div>
+        </div>
+      </>)}
+    </div>
+  );
+}

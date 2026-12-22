@@ -4,7 +4,7 @@ import { bonusSum, bonusTask } from '../../utils/bonus.js';
 import { formatDisplayDate } from '../../utils/date.js';
 
 export default function RangeBonusList({ records, bonusReady, bonusError }) {
-  const { bonusBusy, revokeBonus } = useApp();
+  const { bonusBusy, revokeBonus, adminApproved } = useApp();
   const detailsRef = useRef(null);
   // Desktop shows both panels by default; mobile retains the original collapsed details.
   useEffect(() => {
@@ -46,7 +46,7 @@ export default function RangeBonusList({ records, bonusReady, bonusError }) {
                     {bonusTask(record.taskId).label} · +{record.points} 分
                   </div>
                 </div>
-                <button
+                {adminApproved && <button
                   type="button"
                   data-bonus-revoke={record.id}
                   disabled={bonusBusy}
@@ -54,7 +54,7 @@ export default function RangeBonusList({ records, bonusReady, bonusError }) {
                   className="shrink-0 rounded-xl border border-stone-200 p-2 text-sm text-ink-600 hover:text-red-600"
                 >
                   撤銷
-                </button>
+                </button>}
               </div>
             ))}
           </div>

@@ -11,7 +11,7 @@ export default function AdminGatePage() {
   } = useApp();
 
   let title = '管理員登入';
-  let message = '請使用 Google 帳號登入，通過人工身分驗證後才能檢視。';
+  let message = '請使用 Google 帳號登入，通過人工身分驗證後才能使用管理功能。';
 
   if (STANDALONE) {
     title = '管理員登入';
@@ -19,7 +19,7 @@ export default function AdminGatePage() {
   } else if (!adminUser) {
     title = '管理員登入';
     message = authAvailable
-      ? '請使用 Google 帳號登入，通過人工身分驗證後才能檢視。'
+      ? '請使用 Google 帳號登入，通過人工身分驗證後才能使用管理功能。'
       : '登入服務尚未連線，請稍後重新載入。';
   } else if (!adminApproved) {
     title = '尚未驗證身分';
@@ -29,7 +29,7 @@ export default function AdminGatePage() {
         ? '目前無法確認身分，請稍後重新登入。'
         : adminApprovalState === 'checking'
           ? '正在確認管理員權限…'
-          : '前賢、點傳師好，請耐心等待管理員進行身分驗證。請透過下方聯絡資訊提供登入使用的 Gmail 與驗證識別碼（UID）；核准後即可檢視歷史紀錄。';
+          : '前賢、點傳師好，請耐心等待管理員進行身分驗證。請透過下方聯絡資訊提供登入使用的 Gmail 與驗證識別碼（UID）；核准後即可使用管理功能。';
   } else {
     title = '管理員身分已驗證';
     message = adminHistoryError || '正在載入管理資料…';

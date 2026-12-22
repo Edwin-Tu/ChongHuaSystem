@@ -45,5 +45,5 @@ export async function initFirebaseServices() {
 
 // Paths follow artifacts/{appId}/public/data/...
 export const CHECKINS_COLLECTION = ['artifacts', APP_ID, 'public', 'data', 'checkins'];
+
 export const BONUS_COLLECTION = ['artifacts', APP_ID, 'public', 'data', 'bonusTasks'];
-export const MEMBERS_DOC = ['artifacts', APP_ID, 'public', 'data', 'settings', 'members'];

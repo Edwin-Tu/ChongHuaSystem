@@ -2,7 +2,7 @@ import { useApp } from '../../context/AppContext.jsx';
 import { formatDisplayDate } from '../../utils/date.js';
 
 export default function RangeCheckinList({ records }) {
-  const { roster, openDeleteModal } = useApp();
+  const { roster, openDeleteModal, adminApproved } = useApp();
   const memberGroupMap = new Map(roster.map(member => [member.name, member.group]));
   const sortedRecords = [...records].sort((a, b) =>
     b.date.localeCompare(a.date) || (b.timestamp || 0) - (a.timestamp || 0),
@@ -50,7 +50,7 @@ export default function RangeCheckinList({ records }) {
                   <p className="text-xs text-ink-400 italic">（完成每日讀經五分鐘）</p>
                 )}
               </div>
-              <button
+              {adminApproved && <button
                 type="button"
                 data-checkin-id={item.id}
                 title="刪除誤打紀錄"
@@ -60,7 +60,7 @@ export default function RangeCheckinList({ records }) {
                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
                 </svg>
-              </button>
+              </button>}
             </div>
           ))}
         </div>

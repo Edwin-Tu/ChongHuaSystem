@@ -2,11 +2,11 @@ import { useApp } from './context/AppContext.jsx';
 import Header from './components/Header.jsx';
 import Footer from './components/Footer.jsx';
 import Toast from './components/Toast.jsx';
-import MemberModal from './components/MemberModal.jsx';
 import DeleteModal from './components/DeleteModal.jsx';
 import CheckinPage from './pages/CheckinPage.jsx';
 import AdminGatePage from './pages/AdminGatePage.jsx';
 import DashboardPage from './pages/DashboardPage.jsx';
+import AdminToolsPage from './pages/AdminToolsPage.jsx';
 
 export default function App() {
   const {
@@ -15,9 +15,9 @@ export default function App() {
   } = useApp();
 
   const showCheckin = activeTab === 'checkin';
-  const dashboardReady = adminApproved;
-  const showAdminGate = !showCheckin && !dashboardReady;
-  const showDashboard = !showCheckin && dashboardReady;
+  const showAdminGate = activeTab === 'admin' && !adminApproved;
+  const showAdminTools = activeTab === 'admin' && adminApproved;
+  const showDashboard = activeTab === 'dashboard';
 
   return (
     <>
@@ -38,10 +38,10 @@ export default function App() {
         {/* Admin login gate or dashboard, shown only while on the admin tab */}
         {showAdminGate && <AdminGatePage />}
         {showDashboard && <DashboardPage />}
+        {showAdminTools && <AdminToolsPage />}
       </main>
 
       <Footer />
-      <MemberModal />
       <DeleteModal />
     </>
   );

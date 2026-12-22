@@ -1,8 +1,9 @@
 import { GROUPS } from '../../constants.js';
 import { useApp } from '../../context/AppContext.jsx';
 import { bonusSum } from '../../utils/bonus.js';
-import { formatDisplayDate, getTodayStr, getWeekDates } from '../../utils/date.js';
+import { formatDisplayDate, getTodayStr, getWeekDates, rangeDayCount, PUBLIC_MAX_DAYS } from '../../utils/date.js';
 import RangeTrendChart from './RangeTrendChart.jsx';
+import RangeAttendanceMatrix from './RangeAttendanceMatrix.jsx';
 import RangeCheckinList from './RangeCheckinList.jsx';
 import RangeBonusList from './RangeBonusList.jsx';
 
@@ -30,6 +31,8 @@ export default function DataView() {
   const rangeStart = viewStartDate <= viewEndDate ? viewStartDate : viewEndDate;
   const rangeEnd = viewStartDate <= viewEndDate ? viewEndDate : viewStartDate;
 
+  const rangeDays = rangeDayCount(rangeStart, rangeEnd);
+  const validRange = rangeDays > 0 && rangeDays <= PUBLIC_MAX_DAYS;
   const memberGroupMap = new Map(roster.map(member => [member.name, member.group]));
   const groupFor = (name, fallback = '') => memberGroupMap.get(name) || fallback || '';
   const groupMatches = (name, fallback) => !validGroup || groupFor(name, fallback) === validGroup;
@@ -53,7 +56,7 @@ export default function DataView() {
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h2 className="font-serif text-lg font-bold text-sage-800">資料檢視</h2>
-            <p className="text-xs text-ink-600 mt-0.5">依日期範圍、組別及姓名搜尋打卡與加分紀錄</p>
+            <p className="text-xs text-ink-600 mt-0.5">免登入查詢，每次最多31天（含起訖日期）；選擇範圍後按搜尋。</p>
           </div>
           <button
             type="button"
@@ -120,16 +123,16 @@ export default function DataView() {
         </div>
 
         <p id="view-range-label" className="text-sm text-ink-600">
-          查詢期間：{formatDisplayDate(rangeStart)} ～ {formatDisplayDate(rangeEnd)}｜組別：{validGroup || '所有組別'}｜姓名：{viewMemberFilter || '所有人'}
+          查詢期間：{formatDisplayDate(rangeStart)} ～ {formatDisplayDate(rangeEnd)}｜組別：{validGroup || '所有組別'}｜姓名：{viewMemberFilter || '所有人'}｜{rangeDays} 天
         </p>
 
         <div className="flex flex-wrap items-center gap-3">
-          <button type="button" onClick={queryAdminHistory} disabled={adminCheckinsLoading}
+          <button type="button" onClick={queryAdminHistory} disabled={adminCheckinsLoading || !validRange}
             className="px-6 py-3 rounded-xl bg-sage-700 text-white font-bold hover:bg-sage-800 disabled:opacity-50">
             {adminCheckinsLoading ? '搜尋中…' : adminCheckinsReady ? '重新搜尋' : '搜尋'}
           </button>
           <span className="text-sm text-ink-600" role="status">
-            {adminHistoryError || (adminCheckinsLoading ? '正在讀取所選日期資料…' : adminCheckinsReady && bonusReady ? '查詢完成；重新查詢可取得最新資料。' : '選擇日期後按查詢，不會自動讀取歷史紀錄。')}
+            {!validRange ? '請縮短日期範圍，最多31天。' : adminHistoryError || (adminCheckinsLoading ? '正在讀取所選日期資料…' : adminCheckinsReady && bonusReady ? '查詢完成；重新查詢可取得最新資料。' : '選擇日期後按查詢，不會自動讀取歷史紀錄。')}
           </span>
         </div>
 
@@ -155,6 +158,9 @@ export default function DataView() {
 
       {hasResults && (<>
         <RangeTrendChart records={rangeCheckins} bonuses={activeRangeBonuses} start={rangeStart} end={rangeEnd} />
+        <RangeAttendanceMatrix key={`${rangeStart}_${rangeEnd}_${validGroup}_${viewMemberFilter}`}
+          roster={roster} records={rangeCheckins} bonuses={activeRangeBonuses}
+          start={rangeStart} end={rangeEnd} group={validGroup} member={viewMemberFilter} />
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start" id="range-records-layout">
           <div className="min-w-0"><RangeCheckinList records={rangeCheckins} /></div>
           <div className="min-w-0"><RangeBonusList records={activeRangeBonuses} bonusReady={bonusReady} bonusError={bonusError} /></div>

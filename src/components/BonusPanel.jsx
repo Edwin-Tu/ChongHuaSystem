@@ -15,7 +15,7 @@ export default function BonusPanel() {
         ＋ 額外加分任務（選填）
       </summary>
       <div className="space-y-3 pt-3">
-        <p className="text-sm text-ink-600">使用上方選取的姓名。加分不影響原本的讀經打卡。</p>
+        <p className="text-sm text-ink-600">使用上方選取的姓名。加分不影響原本的讀經打卡；正式網站的加分紀錄儲存於 Firestore。本頁僅顯示本次操作已登記的次數；完整紀錄請至紀錄檢視。</p>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <label htmlFor="bonus-date" className="font-medium">登記日期</label>
           <input

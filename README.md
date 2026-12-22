@@ -5,11 +5,11 @@
 ## 功能特色
 
 ### 班員打卡頁
-- 選擇組別與班員姓名（名單由雲端即時同步）。
+- 選擇組別與班員姓名（名單內建於前端 `src/constants.js`）。
 - 5 分鐘靜心讀經計時器，時間到播放引磬提示音。
 - 填寫閱讀經典（可自由輸入或點選常用經典）與一句話心得（選填）。
 - 每日打卡防重複送出；送出後即時寫入 Firestore。
-- 額外加分任務：開口成全、渡眾、讀誦經典五分鐘、合唱團練唱五分鐘；可選擇登記日期（不可晚於今日），每日任務有限一次。
+- 額外加分任務：開口成全、渡眾、讀誦經典五分鐘、合唱團練唱五分鐘；任務內容與加分紀錄皆在前端，紀錄儲存在瀏覽器 localStorage，不向 Firestore 讀寫；可選擇登記日期（不可晚於今日），每日任務有限一次。
 - 頁面顯示雲端連線狀態；`file://` 模式則以本機練習模式運作。
 
 ### 管理員專區
@@ -17,14 +17,13 @@
 - 需由專案管理員在 Firestore 建立 `adminApprovals/{UID}` 人工核准；未核准時顯示登入 Gmail、UID 與管理員聯絡資訊。
 - 「檢視」頁提供：
   - 日期範圍查詢：起始與結束日期預設皆為今日，另有「今日」、「本週至今」、「本月至今」與「重設為今日」。
-  - 組別篩選：所有組別、第一組～第八組。
+  - 組別篩選：所有組別、第一組～第八組、馬來區、印尼區。
   - 姓名篩選：所有人或特定班員（含歷史班員）。
-  - 按下「搜尋／重新搜尋」後才向 Firestore 伺服器讀取打卡與加分紀錄，不會自動讀取歷史資料。
+  - 按下「搜尋／重新搜尋」後才向 Firestore 伺服器讀取打卡紀錄；加分紀錄只讀取前端本機資料。
   - 查詢摘要（打卡筆數、參與人數、加分合計）與打卡／加分趨勢圖（超過 62 天改以逐月統計）。
   - 查詢範圍內的打卡紀錄列表，可刪除誤打紀錄。
   - 查詢範圍內的加分紀錄列表，可撤銷加分。
-- 管理員檢視頁上方保留「打卡」入口，可返回班員打卡頁。
-- 班員名單管理：新增、移除、恢復預設名單。
+- 班員名單直接維護於前端 `src/constants.js` 的 `DEFAULT_ROSTER`，修改後需重新建置並部署。
 
 ## 技術棧
 - React 19
@@ -42,14 +41,14 @@
 │  ├─ main.jsx                    # React 進入點
 │  ├─ App.jsx                     # 頁面切換（班員打卡／管理員驗證／管理員檢視）
 │  ├─ index.css                   # Tailwind 與全域樣式
-│  ├─ constants.js                # APP_ID、組別、預設名單、經典、加分任務
+│  ├─ constants.js                # APP_ID、組別、班員名單、經典、加分任務
 │  ├─ pages/
 │  │  ├─ CheckinPage.jsx          # 班員打卡頁
 │  │  ├─ AdminGatePage.jsx        # 管理員登入與驗證狀態頁
 │  │  └─ DashboardPage.jsx        # 管理員檢視頁外框
 │  ├─ components/
 │  │  ├─ Header.jsx / Footer.jsx / TimerCard.jsx / BonusPanel.jsx
-│  │  ├─ MemberModal.jsx / DeleteModal.jsx / Toast.jsx
+│  │  ├─ DeleteModal.jsx / Toast.jsx
 │  │  └─ dashboard/               # 管理員資料檢視、趨勢圖、紀錄列表
 │  ├─ context/AppContext.jsx      # 全域狀態、Firestore/Auth 邏輯、查詢與所有操作
 │  ├─ services/firebase.js        # Firebase 初始化、Hosting 設定與模擬器連線
@@ -89,7 +88,7 @@ npm run dev
 `src/services/firebase.js` 支援以環境變數切換至本機模擬器：
 
 - `VITE_USE_FIREBASE_EMULATOR=1`：使用示範專案 `demo-chonghua-local`，連線 Auth `127.0.0.1:9199`、Firestore `127.0.0.1:9080`。
-- `VITE_LOCAL_PREVIEW=1`：將預設班員名單換成「測試班員」名單，適合本機示範。
+- `VITE_LOCAL_PREVIEW=1`：將班員名單換成「測試班員」名單，適合本機示範。
 
 PowerShell 範例：
 
@@ -98,7 +97,7 @@ $env:VITE_USE_FIREBASE_EMULATOR = '1'
 npm run dev
 ```
 
-使用模擬器時，請先啟動 Firebase Auth／Firestore Emulator（連接埠需對應 9199／9080），並自行準備測試用的班員名單、打卡、加分與 `adminApprovals/{UID}` 資料。
+使用模擬器時，請先啟動 Firebase Auth／Firestore Emulator（連接埠需對應 9199／9080），並自行準備測試用的打卡與 `adminApprovals/{UID}` 資料；班員名單與加分紀錄皆來自前端。
 
 ## 建置與離線驗收
 
@@ -109,7 +108,7 @@ npm run build
 建置完成後只會產生 `public/index.html`（JS 與 CSS 已內嵌，沒有外部 assets 資料夾）。
 
 - 直接雙擊 `public/index.html`，或執行 `AcceptanceInspection.cmd`，即可用 `file://` 開啟。
-- `file://` 模式不會連線 Firebase，不提供管理員登入；打卡、加分與名單操作僅存在當次瀏覽階段，重新整理即重設，適合驗收版面與流程。
+- `file://` 模式不會連線 Firebase，不提供管理員登入；打卡操作僅存在當次瀏覽階段，重新整理即重設，加分紀錄則儲存在瀏覽器 localStorage，適合驗收版面與流程。
 - 正式網站請使用 Firebase Hosting 網址，勿以 `file://` 取代。
 
 ## Firebase 設定與部署
@@ -131,11 +130,11 @@ npm run build
 
 ### Firestore 資料路徑
 - 打卡紀錄：`artifacts/chonghua-class-default/public/data/checkins/{checkinId}`
-- 加分紀錄：`artifacts/chonghua-class-default/public/data/bonusTasks/{bonusId}`
-- 班員名單：`artifacts/chonghua-class-default/public/data/settings/members`（欄位 `list`、`updatedAt`）
 - 管理員核准：`adminApprovals/{uid}`
 
-`firestore.rules` 限制公開端只能新增合法格式的打卡／加分資料；歷史資料讀取、刪除打卡、撤銷加分與名單寫入僅限已核准的 Gmail 管理員。
+班員名單內建於前端 `src/constants.js`；加分任務內容定義於 `src/constants.js` 的 `BONUS_TASKS`，加分紀錄儲存於瀏覽器 localStorage，不存放於 Firestore。
+
+`firestore.rules` 限制公開端只能以有界查詢讀取打卡紀錄及新增合法格式的打卡資料；刪除打卡等管理操作僅限已核准的 Gmail 管理員。
 
 ### 部署正式網站
 先確認已安裝 Firebase CLI 並登入，以及已執行 `npm run build`：
